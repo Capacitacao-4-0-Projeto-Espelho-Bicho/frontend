@@ -1,0 +1,64 @@
+import { useCallback, useEffect, useState } from "react";
+import { useAuth } from "../context/AuthContext";
+import { listarHabilidades } from "../services/catalogo";
+import { montarTrilha } from "../data/trilhas";
+
+// Trilha da Home: a competência que a pessoa escolheu (GET /api/usuarios/me/competencias)
+// e as habilidades dela como sub-trilhas (GET /api/competencias/{id}/habilidades).
+// Usa a primeira competência escolhida. Na prática é a única, porque a tela
+// /competencias ainda envia só a prioridade 1 (ver pages/Competencias.jsx).
+export function useTrilha() {
+  const { competenciasEscolhidas, carregarCompetenciasEscolhidas } = useAuth();
+  const [tentativa, setTentativa] = useState(0);
+  const [montada, setMontada] = useState({ chave: null, trilha: null });
+  const [erro, setErro] = useState("");
+  const [demorando, setDemorando] = useState(false);
+
+  const aguardando = competenciasEscolhidas === null;
+  const escolhida = competenciasEscolhidas?.[0] ?? null;
+  const id = escolhida?.competencia_id ?? null;
+  const nivel = escolhida?.nivelamento?.status === "concluida" ? escolhida.nivelamento.nivel : null;
+  const nivelId = nivel?.id ?? null;
+  const chave = `${id}:${nivelId}`;
+
+  useEffect(() => {
+    let ativo = true;
+    const opcoes = { aoDemorar: () => ativo && setDemorando(true) };
+    setErro("");
+
+    // A lista de escolhidas ainda não veio: o contexto busca (a mesma chamada
+    // da RotaProtegida) e este efeito roda de novo quando ela chegar.
+    if (aguardando) {
+      carregarCompetenciasEscolhidas(opcoes)
+        .then((lista) => {
+          if (ativo && lista == null) setErro("Não foi possível carregar as competências que você escolheu.");
+        })
+        .finally(() => ativo && setDemorando(false));
+      return () => {
+        ativo = false;
+      };
+    }
+    // lista vazia: a RotaProtegida leva para /competencias
+    if (!id) return undefined;
+
+    listarHabilidades(id, opcoes)
+      .then((habilidades) => {
+        if (!ativo) return;
+        const competencia = { id, nome: escolhida.nome, descricao: escolhida.descricao };
+        setMontada({ chave, trilha: montarTrilha({ competencia, habilidades, nivel }) });
+      })
+      .catch((e) => ativo && setErro(e.message))
+      .finally(() => ativo && setDemorando(false));
+    return () => {
+      ativo = false;
+    };
+    // `escolhida` e `nivel` mudam de referência a cada busca; id e nível bastam
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tentativa, aguardando, chave, carregarCompetenciasEscolhidas]);
+
+  const recarregar = useCallback(() => setTentativa((t) => t + 1), []);
+  // só vale a trilha montada para a competência (e o nível) escolhidos agora
+  const atual = montada.chave === chave ? montada.trilha : null;
+
+  return { trilha: atual, carregando: !atual && !erro, demorando, erro, recarregar };
+}

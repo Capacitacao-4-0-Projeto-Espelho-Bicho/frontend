@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { useTransicao } from "../hooks/useTransicao";
 import { Trilha } from "../components/Trilha";
-import { EtapaCartao, LembretesCartao, TrofeuCartao } from "../components/EtapaCartao";
+import { EtapaCartao, LembretesCartao, TrilhaTrofeuCartao, TrofeuCartao } from "../components/EtapaCartao";
 import { TarefaFluxo } from "../components/TarefaFluxo";
 import { PainelAtividades } from "../components/PainelAtividades";
-import { MISSAO_DEMO, TEMPOS_DIA } from "../data/missaoDemo";
+import { TEMPOS_DIA } from "../data/missaoDemo";
+import { textoNiveis } from "../data/trilhas";
+import { useTrilha } from "../hooks/useTrilha";
 import { registrarEvento } from "../services/rastreio";
 import { FundoHome, useTema } from "../components/FundoHome";
 import { LogoCerebro } from "../components/LogoCerebro";
@@ -18,18 +20,24 @@ import {
   IconeConfiguracoes,
   IconeBusca,
   IconeUsuario,
+  Medalha,
 } from "../components/IconesHome";
 import "../styles/home.css";
 import "../styles/fundos.css";
 import "../styles/moderno.css";
 import "../styles/tarefa.css";
 
-// Home conforme o Figma "HOME PAGE" (SCRUM-78) e a "Especificação das
-// Missões e Etapas": a trilha mostra as etapas da missão atual.
-// O backend ainda não tem rotas de missão, etapas, atividades, notificações,
-// histórico, configurações nem busca: a missão vem de dados fixos
-// (MISSAO_DEMO) e o progresso vive só na memória desta tela.
-// O sino (e "Notificações" no menu) abre os lembretes da missão.
+// Home conforme o Figma "HOME PAGE" (SCRUM-78), do nível mais alto ao mais baixo:
+//   trilha (a competência escolhida) -> sub-trilhas (as habilidades dela) -> tarefas.
+// O caminho começa no nível da trilha: cada nó é uma sub-trilha (disco azul) e o
+// troféu fecha a trilha. Tocar numa sub-trilha "entra" nela: um painel próprio
+// mostra as tarefas (discos verdes) e a medalha fecha a sub-trilha. A sub-trilha
+// aberta fica na URL (?subtrilha=<id da habilidade>), então o "voltar" do
+// navegador ou do celular leva de volta à trilha. As sub-trilhas abrem em ordem.
+// Competência e habilidades vêm da API (hooks/useTrilha.js); as tarefas, de
+// data/trilhas.js. O back-end ainda não tem rotas de tarefas, progresso,
+// notificações, histórico, configurações nem busca: o progresso vive só na
+// memória desta tela. O sino (e "Notificações" no menu) abre os lembretes.
 
 const MENU = [
   { id: "atividades", rotulo: "Atividades", Icone: IconeAtividades, visao: "atividades" },
@@ -38,9 +46,6 @@ const MENU = [
   { id: "historico", rotulo: "Histórico", Icone: IconeHistorico },
   { id: "configuracoes", rotulo: "Configurações", Icone: IconeConfiguracoes },
 ];
-
-const MISSAO = MISSAO_DEMO;
-const TOTAL = MISSAO.etapas.length;
 
 function ItemMenu({ item, atual, onEmBreve }) {
   return (
@@ -60,6 +65,8 @@ function ItemMenu({ item, atual, onEmBreve }) {
 export default function Home() {
   const { nome, sair: encerrar } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const [params, setParams] = useSearchParams();
   const transicao = useTransicao();
   // sair com a transição de volta: o logo encolhe de volta para o painel do login
   const sair = () =>
@@ -68,13 +75,17 @@ export default function Home() {
       navigate("/login", { replace: true });
     }, "sair");
   const tema = useTema();
+  const { trilha, demorando, erro, recarregar } = useTrilha();
   const [aviso, setAviso] = useState(""); // texto do aviso no rodapé
   const [desfazer, setDesfazer] = useState(null); // ação opcional do aviso
   const [rolou, setRolou] = useState(false);
   const [menuAberto, setMenuAberto] = useState(false);
-  const [etapaAtual, setEtapaAtual] = useState(0);
-  const [cartao, setCartao] = useState(null); // { indice, estado } | "trofeu" | "lembretes"
-  const [recusas, setRecusas] = useState({}); // índice da etapa -> nº de recusas
+  // Progresso (só na memória): sub-trilhas antes de `subAtual` estão fechadas.
+  const [subAtual, setSubAtual] = useState(0);
+  const [feitas, setFeitas] = useState({}); // id da sub-trilha -> nº de tarefas concluídas
+  const [recusas, setRecusas] = useState({}); // id da sub-trilha -> { índice da tarefa -> nº de recusas }
+  // { indice, estado } (tarefa) | "trofeu" (sub-trilha) | "trofeu-trilha" | "lembretes"
+  const [cartao, setCartao] = useState(null);
   const [tempoDia, setTempoDia] = useState(""); // respondido no ponto de partida
   const [visao, setVisao] = useState("trilha"); // "trilha" | "atividades"
   const [tarefa, setTarefa] = useState(null); // { indice, reduzida } da etapa aberta
@@ -82,6 +93,57 @@ export default function Home() {
   const fecharTarefa = useCallback(() => setTarefa(null), []);
   const timer = useRef();
   const fecharCartao = useCallback(() => setCartao(null), []);
+  const tituloRef = useRef(null);
+
+  // outra competência (ou outro nível de partida): o progresso recomeça
+  const trilhaId = trilha?.id;
+  useEffect(() => {
+    setSubAtual(0);
+    setFeitas({});
+    setRecusas({});
+    setTarefa(null);
+    setCartao(null);
+  }, [trilhaId]);
+
+  const subtrilhas = trilha?.subtrilhas ?? [];
+  const totalSubs = subtrilhas.length;
+  const trilhaConcluida = Boolean(trilha) && subAtual >= totalSubs;
+
+  // Sub-trilha aberta: vem da URL e só vale se existir e já estiver liberada
+  const idNaUrl = params.get("subtrilha");
+  const indiceNaUrl = idNaUrl == null ? -1 : subtrilhas.findIndex((s) => String(s.id) === idNaUrl);
+  const subAberta = indiceNaUrl >= 0 && indiceNaUrl <= subAtual ? indiceNaUrl : null;
+  const sub = subAberta != null ? subtrilhas[subAberta] : null;
+
+  // URL com sub-trilha inexistente ou ainda bloqueada (ex.: recarregou a página
+  // e o progresso, que fica só na memória, voltou ao começo): fica na trilha
+  useEffect(() => {
+    if (trilha && idNaUrl != null && subAberta == null) setParams({}, { replace: true });
+  }, [trilha, idNaUrl, subAberta, setParams]);
+
+  // Troca de nível (botões, menu ou "voltar" do navegador): topo da página e
+  // foco no título. Ao sair da sub-trilha, fecha o que era dela.
+  const nivelAnterior = useRef(subAberta);
+  useEffect(() => {
+    if (nivelAnterior.current === subAberta) return;
+    nivelAnterior.current = subAberta;
+    if (subAberta == null) {
+      setTarefa(null);
+      setCartao((c) => (c === "trofeu" || (c && typeof c === "object") ? null : c));
+    }
+    window.scrollTo({ top: 0 });
+    tituloRef.current?.focus({ preventScroll: true });
+  }, [subAberta]);
+  // tarefas concluídas de uma sub-trilha: as fechadas contam todas; as bloqueadas, nenhuma
+  const feitasDe = useCallback(
+    (i) => {
+      const s = subtrilhas[i];
+      if (!s || i > subAtual) return 0;
+      if (i < subAtual) return s.etapas.length;
+      return Math.min(feitas[s.id] || 0, s.etapas.length);
+    },
+    [subtrilhas, subAtual, feitas]
+  );
 
   // menu do celular fecha com Esc
   useEffect(() => {
@@ -119,6 +181,7 @@ export default function Home() {
     setMenuAberto(false);
     if (item?.visao) {
       setTarefa(null);
+      if (item.visao === "trilha") sairParaTrilha();
       setVisao(item.visao);
       registrarEvento("menu", { destino: item.visao });
       return;
@@ -133,9 +196,53 @@ export default function Home() {
     setCartao("lembretes");
   }
 
+  // Entrar na sub-trilha i: nova entrada no histórico, para o "voltar" do
+  // navegador trazer de volta à trilha. De uma sub-trilha para outra, troca no lugar.
+  function entrar(i) {
+    const id = String(subtrilhas[i].id);
+    if (idNaUrl === id) return;
+    // o aviso do nível da trilha não vale dentro da sub-trilha
+    setAviso("");
+    setDesfazer(null);
+    const dentro = idNaUrl != null;
+    setParams({ subtrilha: id }, { replace: dentro, state: dentro ? location.state : { daTrilha: true } });
+  }
+
+  // Voltar à trilha principal: desfaz a entrada no histórico quando foi esta
+  // tela que a criou; se a página abriu já dentro da sub-trilha, só troca a URL.
+  function sairParaTrilha() {
+    if (idNaUrl == null) return;
+    if (location.state?.daTrilha) navigate(-1);
+    else setParams({}, { replace: true });
+  }
+
+  function abrirSubtrilha(i) {
+    registrarEvento("subtrilha_aberta", { subtrilha: subtrilhas[i].id, indice: i });
+    setTarefa(null);
+    setCartao(null);
+    setVisao("trilha");
+    entrar(i);
+  }
+
+  function voltarATrilha() {
+    registrarEvento("trilha_principal", { de: sub?.id });
+    setCartao(null);
+    sairParaTrilha();
+  }
+
+  // nó do nível da trilha: abre a sub-trilha, exceto as que ainda estão bloqueadas
+  function aoClicarSubtrilha(i, estado) {
+    if (estado === "bloqueada") {
+      registrarEvento("subtrilha_bloqueada", { subtrilha: subtrilhas[i].id });
+      avisar(`Feche a sub-trilha ${subAtual + 1} para abrir esta.`);
+      return;
+    }
+    abrirSubtrilha(i);
+  }
+
   function aoClicarEtapa(etapa, estado) {
-    registrarEvento("etapa_aberta", { etapa: etapa.id, estado });
-    setCartao({ indice: MISSAO.etapas.indexOf(etapa), estado });
+    registrarEvento("etapa_aberta", { subtrilha: sub.id, etapa: etapa.id, estado });
+    setCartao({ indice: sub.etapas.indexOf(etapa), estado });
   }
 
   // "Começar etapa" no cartão abre a tela de tarefa no lugar da trilha
@@ -144,33 +251,53 @@ export default function Home() {
     setCartao(null);
   }
 
+  // "Retomar" na aba Atividades: a tarefa atual da sub-trilha atual (ou a medalha / o troféu)
   function abrirEtapaAtual() {
-    if (concluida) return setCartao("trofeu");
     setVisao("trilha");
-    setTarefa({ indice: etapaAtual, reduzida: false });
+    if (trilhaConcluida) {
+      sairParaTrilha();
+      setCartao("trofeu-trilha");
+      return;
+    }
+    entrar(subAtual);
+    const k = feitasDe(subAtual);
+    if (k >= subtrilhas[subAtual].etapas.length) setCartao("trofeu");
+    else setTarefa({ indice: k, reduzida: false });
   }
 
-  // fim da tela de tarefa: a etapa conta como concluída e a trilha avança
+  function marcarFeitas(id, n) {
+    setFeitas((f) => ({ ...f, [id]: n }));
+  }
+
+  // fim da tela de tarefa: a tarefa conta como concluída e a sub-trilha avança
   function aoConcluir({ tempo }) {
     const { indice } = tarefa;
+    const total = sub.etapas.length;
     if (tempo) setTempoDia(tempo);
     setTarefa(null);
     setVisao("trilha");
-    setEtapaAtual(indice + 1);
+    marcarFeitas(sub.id, indice + 1);
     avisar(
-      indice + 1 < TOTAL
-        ? `Tarefa ${indice + 1} concluída. Próxima: ${MISSAO.etapas[indice + 1].tipo}.`
-        : "Todas as tarefas concluídas. Toque no troféu para fechar a sub-trilha."
+      indice + 1 < total
+        ? `Tarefa ${indice + 1} concluída. Próxima: ${sub.etapas[indice + 1].tipo}.`
+        : "Todas as tarefas concluídas. Toque na medalha para fechar a sub-trilha."
     );
   }
 
+  function contarRecusa(id, indice) {
+    setRecusas((r) => {
+      const daSub = r[id] || {};
+      return { ...r, [id]: { ...daSub, [indice]: (daSub[indice] || 0) + 1 } };
+    });
+  }
+
   // "Não consegui fazer agora" na tela de tarefa: conta como recusa e volta
-  // ao cartão da etapa, que já abre oferecendo a versão menor
+  // ao cartão da tarefa, que já abre oferecendo a versão menor
   function aoNaoPosso() {
     const { indice } = tarefa;
-    registrarEvento("etapa_nao_feita", { etapa: MISSAO.etapas[indice].id });
+    registrarEvento("etapa_nao_feita", { subtrilha: sub.id, etapa: sub.etapas[indice].id });
     setTarefa(null);
-    setRecusas((r) => ({ ...r, [indice]: (r[indice] || 0) + 1 }));
+    contarRecusa(sub.id, indice);
     setCartao({ indice, estado: "atual" });
   }
 
@@ -178,69 +305,297 @@ export default function Home() {
     const { indice } = cartao;
     if (pular) {
       setCartao(null);
-      setEtapaAtual(indice + 1);
+      marcarFeitas(sub.id, indice + 1);
       avisar("Tarefa pulada por agora. O motivo fica registrado.");
       return;
     }
-    setRecusas((r) => ({ ...r, [indice]: (r[indice] || 0) + 1 }));
+    contarRecusa(sub.id, indice);
   }
 
-  // Reiniciar apaga o progresso da trilha, então o aviso oferece desfazer
+  // Reiniciar apaga o progresso da sub-trilha aberta, então o aviso oferece desfazer
   function aoRefazer({ contexto }) {
-    const antes = { etapaAtual, recusas };
+    const { id } = sub;
+    const antes = { feitas: feitas[id], recusas: recusas[id] };
     setCartao(null);
-    setEtapaAtual(0);
-    setRecusas({});
-    registrarEvento("missao_refeita", { contexto });
+    marcarFeitas(id, 0);
+    setRecusas((r) => ({ ...r, [id]: {} }));
+    registrarEvento("missao_refeita", { subtrilha: id, contexto });
     avisar(
       contexto === "outro"
         ? "Sub-trilha reiniciada. Desta vez, escolha outra situação do seu dia para praticar."
         : "Sub-trilha reiniciada no mesmo contexto.",
       () => {
-        setEtapaAtual(antes.etapaAtual);
-        setRecusas(antes.recusas);
-        registrarEvento("missao_refeita_desfeita", { contexto });
+        marcarFeitas(id, antes.feitas || 0);
+        setRecusas((r) => ({ ...r, [id]: antes.recusas || {} }));
+        registrarEvento("missao_refeita_desfeita", { subtrilha: id, contexto });
         avisar("Progresso da sub-trilha restaurado.");
       }
     );
   }
 
-  const concluida = etapaAtual >= TOTAL;
-  const progresso = etapaAtual / TOTAL;
+  // medalha da sub-trilha confirmou o nível-alvo: fecha a sub-trilha, libera a
+  // próxima e volta ao nível da trilha
+  function aoFecharSubtrilha() {
+    const i = subAberta;
+    registrarEvento("subtrilha_fechada", { subtrilha: sub.id, indice: i });
+    setSubAtual(i + 1);
+    setCartao(null);
+    sairParaTrilha();
+    avisar(
+      i + 1 < totalSubs
+        ? `Sub-trilha ${sub.nome} fechada. Próxima: ${subtrilhas[i + 1].nome}.`
+        : "Todas as sub-trilhas fechadas. Toque no troféu para fechar a trilha."
+    );
+  }
+
   const porSemana = TEMPOS_DIA.find((t) => t.id === tempoDia)?.lembretesPorSemana;
 
   // Lembretes com frases genéricas (reunião de 14/10): a pessoa lê e
   // contextualiza sozinha. Na demonstração eles saem do estado da trilha.
   const lembretes = useMemo(() => {
-    if (concluida) {
-      return [{ id: "trofeu", texto: "Falta só o fechamento da sub-trilha. Leva poucos minutos.", acao: "Abrir o troféu" }];
+    if (!trilha) return [];
+    if (trilhaConcluida) {
+      return [{ id: "trofeu-trilha", texto: "Você fechou todas as sub-trilhas. Falta só o fechamento da trilha.", acao: "Abrir o troféu" }];
     }
-    const etapa = MISSAO.etapas[etapaAtual];
+    const atual = subtrilhas[subAtual];
+    const k = feitasDe(subAtual);
+    if (k >= atual.etapas.length) {
+      return [{ id: "trofeu", texto: `Falta só a medalha da sub-trilha ${atual.nome}. Leva poucos minutos.`, acao: "Abrir a medalha" }];
+    }
+    const etapa = atual.etapas[k];
     const lista = [
       {
         id: "proxima",
-        texto: `Lembra de fazer a tarefa ${etapaAtual + 1}, ${etapa.tipo}. Leva cerca de ${etapa.duracao} minutos.`,
+        texto: `Lembra de fazer a tarefa ${k + 1} de ${atual.nome}, ${etapa.tipo}. Leva cerca de ${etapa.duracao} minutos.`,
         acao: "Abrir tarefa",
-        indice: etapaAtual,
+        indice: k,
       },
     ];
-    if (recusas[etapaAtual]) {
+    if (recusas[atual.id]?.[k]) {
       lista.push({
         id: "reduzida",
         texto: `Sem tempo hoje? A versão menor desta tarefa leva ${etapa.reduzida.duracao} minutos.`,
         acao: "Ver versão menor",
-        indice: etapaAtual,
+        indice: k,
       });
-    } else if (etapaAtual > 0) {
+    } else if (k > 0 || subAtual > 0) {
       lista.push({ id: "ritmo", texto: "Está indo bem. Uma tarefa por dia já é um bom ritmo." });
     }
     return lista;
-  }, [concluida, etapaAtual, recusas]);
+  }, [trilha, trilhaConcluida, subtrilhas, subAtual, feitasDe, recusas]);
 
   function aoAbrirLembrete(l) {
     registrarEvento("lembrete_usado", { lembrete: l.id });
+    setTarefa(null);
+    setVisao("trilha");
+    if (l.id === "trofeu-trilha") {
+      sairParaTrilha();
+      return setCartao("trofeu-trilha");
+    }
+    entrar(subAtual);
     if (l.id === "trofeu") return setCartao("trofeu");
     setCartao({ indice: l.indice, estado: "atual" });
+  }
+
+  // ---------- conteúdo de cada nível ----------
+  const carregamento = (
+    <section className="home-intro home-carga" aria-busy={!erro}>
+      <div className="home-intro-texto">
+        <h1>Sua trilha</h1>
+        {erro ? (
+          <div className="home-carga-erro" role="alert">
+            <p>Não foi possível carregar a sua trilha. {erro}</p>
+            <button type="button" className="botao-primario" onClick={recarregar}>
+              Tentar de novo
+            </button>
+          </div>
+        ) : (
+          <p role="status">
+            {demorando
+              ? "Conectando ao servidor. Se ele estava parado, pode levar até 1 minuto…"
+              : "Carregando a sua trilha…"}
+          </p>
+        )}
+      </div>
+    </section>
+  );
+
+  function nivelTrilha() {
+    const atual = subtrilhas[Math.min(subAtual, totalSubs - 1)];
+    const parcial = trilhaConcluida ? 0 : feitasDe(subAtual) / atual.etapas.length;
+    const progresso = (Math.min(subAtual, totalSubs) + parcial) / totalSubs;
+    const itens = subtrilhas.map((s, i) => ({
+      id: `sub-${s.id}`,
+      tipo: s.nome,
+      meta: `${feitasDe(i)} de ${s.etapas.length} tarefas`,
+      // contador sempre visível: cada nó guarda as tarefas de uma sub-trilha
+      selo: i <= subAtual ? `${feitasDe(i)}/${s.etapas.length}` : null,
+    }));
+    return (
+      <>
+        <section className="home-intro">
+          <div className="home-intro-texto">
+            <h1 ref={tituloRef} tabIndex={-1}>
+              Sua jornada começa aqui.
+            </h1>
+            <p>
+              Trilha <strong>{trilha.competencia.nome}</strong>: {totalSubs} sub-trilhas, uma para cada habilidade
+              da competência. Cada sub-trilha tem tarefas curtas e termina numa medalha; o troféu fecha a
+              trilha.
+            </p>
+            <p>
+              {textoNiveis(trilha)}.
+              <span className="so-desktop"> Toque na sub-trilha atual para ver as tarefas dela.</span>
+            </p>
+            {trilha.provisoria && (
+              <p className="home-nota">
+                Esta competência ainda não tem habilidades cadastradas, então as sub-trilhas são provisórias.
+              </p>
+            )}
+          </div>
+        </section>
+
+        <div className="home-progresso" aria-label="Seu progresso na trilha">
+          <span className="progresso-trilho-home" aria-hidden="true">
+            <span style={{ transform: `scaleX(${Math.max(progresso, 0.02)})` }} />
+          </span>
+          <span className="progresso-texto">
+            <b>
+              {Math.min(subAtual, totalSubs)} de {totalSubs}
+            </b>{" "}
+            sub-trilhas fechadas.{" "}
+            {trilhaConcluida ? "Falta o fechamento da trilha no troféu." : `Agora: ${atual.nome}.`}
+          </span>
+        </div>
+
+        <section className="home-trilha" aria-label={`Trilha ${trilha.competencia.nome}: sub-trilhas`}>
+          <Trilha
+            key="nivel-trilha"
+            variante="trilha"
+            etapas={itens}
+            etapaAtual={subAtual}
+            onEtapa={(item, estado) => aoClicarSubtrilha(itens.indexOf(item), estado)}
+            onTrofeu={() => setCartao("trofeu-trilha")}
+            rotulo="Sub-trilha"
+            rotuloTrofeu="Troféu: fechamento da trilha"
+            textoBalao={feitasDe(subAtual) > 0 ? "Continuar" : "Abrir"}
+          />
+        </section>
+      </>
+    );
+  }
+
+  const botaoVoltar = (classe) => (
+    <button type="button" className={classe} onClick={voltarATrilha}>
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M15 5l-7 7 7 7" />
+      </svg>
+      Voltar à trilha principal
+    </button>
+  );
+
+  // Nível da sub-trilha: painel de vidro com o "voltar", a posição na trilha e
+  // o progresso; abaixo, as tarefas num quadro próprio (discos verdes e medalha).
+  function nivelSubtrilha() {
+    const total = sub.etapas.length;
+    const etapaAtual = feitasDe(subAberta);
+    const fechada = subAberta < subAtual;
+    const tarefasFeitas = etapaAtual >= total;
+    return (
+      <div className="home-subtrilha">
+        <section className="home-intro subtrilha-painel" aria-labelledby="subtrilha-titulo">
+          <div className="subtrilha-painel-texto">
+            <nav className="home-migalhas" aria-label="Onde você está">
+              {botaoVoltar("migalhas-voltar")}
+            </nav>
+            <p className="subtrilha-sobre">
+              <span className="subtrilha-chip">
+                Sub-trilha {subAberta + 1} de {totalSubs}
+              </span>
+              <span className="subtrilha-de">
+                Trilha <strong>{trilha.competencia.nome}</strong>
+              </span>
+            </p>
+            <h1 id="subtrilha-titulo" ref={tituloRef} tabIndex={-1}>
+              {sub.nome}
+            </h1>
+            <p>Habilidade: {sub.habilidade.charAt(0).toLowerCase() + sub.habilidade.slice(1)}.</p>
+            <p>
+              {textoNiveis(sub)}. São {total} tarefas curtas, e a medalha fecha a sub-trilha.
+              <span className="so-desktop"> Toque no nó ativo para ver a próxima tarefa.</span>
+            </p>
+            <div className="home-progresso subtrilha-progresso" aria-label="Seu progresso na sub-trilha">
+              <span className="progresso-trilho-home" aria-hidden="true">
+                <span style={{ transform: `scaleX(${Math.max(etapaAtual / total, 0.02)})` }} />
+              </span>
+              <span className="progresso-texto">
+                <b>
+                  {etapaAtual} de {total}
+                </b>{" "}
+                tarefas concluídas.{" "}
+                {fechada
+                  ? "Sub-trilha fechada."
+                  : tarefasFeitas
+                    ? "Falta a medalha."
+                    : `Agora: ${sub.etapas[etapaAtual].tipo}.`}
+              </span>
+            </div>
+          </div>
+          <div className={`subtrilha-emblema${fechada ? " fechada" : ""}`} aria-hidden="true">
+            <Medalha />
+          </div>
+        </section>
+
+        <section className="home-trilha home-trilha-sub" aria-label={`Tarefas da sub-trilha ${sub.nome}`}>
+          <Trilha
+            key={`nivel-sub-${sub.id}`}
+            variante="subtrilha"
+            etapas={sub.etapas}
+            etapaAtual={etapaAtual}
+            onEtapa={aoClicarEtapa}
+            onTrofeu={() => setCartao("trofeu")}
+          />
+        </section>
+
+        {/* no celular as tarefas descem bastante: um segundo "voltar" no fim */}
+        <div className="subtrilha-fim so-mobile">{botaoVoltar("subtrilha-voltar-fim")}</div>
+      </div>
+    );
+  }
+
+  let principal;
+  if (tarefa && sub) {
+    principal = (
+      <TarefaFluxo
+        key={`${sub.id}-${tarefa.indice}-${tarefa.reduzida}`}
+        missao={sub}
+        indice={tarefa.indice}
+        reduzida={tarefa.reduzida}
+        mostrarIntro={!introVista}
+        aoIntroVista={() => setIntroVista(true)}
+        aoConcluir={aoConcluir}
+        aoNaoPosso={aoNaoPosso}
+        aoSair={fecharTarefa}
+      />
+    );
+  } else if (!trilha) {
+    principal = carregamento;
+  } else if (visao === "atividades") {
+    principal = (
+      <PainelAtividades
+        trilha={trilha}
+        subAtual={subAtual}
+        feitasDe={feitasDe}
+        aoRetomar={abrirEtapaAtual}
+        aoAbrirSubtrilha={abrirSubtrilha}
+        aoVerTrilha={() => {
+          setVisao("trilha");
+          sairParaTrilha();
+        }}
+      />
+    );
+  } else {
+    principal = sub ? nivelSubtrilha() : nivelTrilha();
   }
 
   return (
@@ -345,73 +700,23 @@ export default function Home() {
       />
 
       <main className="home-conteudo" id="conteudo" tabIndex={-1}>
-        {tarefa ? (
-          <TarefaFluxo
-            key={`${tarefa.indice}-${tarefa.reduzida}`}
-            missao={MISSAO}
-            indice={tarefa.indice}
-            reduzida={tarefa.reduzida}
-            mostrarIntro={!introVista}
-            aoIntroVista={() => setIntroVista(true)}
-            aoConcluir={aoConcluir}
-            aoNaoPosso={aoNaoPosso}
-            aoSair={fecharTarefa}
-          />
-        ) : visao === "atividades" ? (
-          <PainelAtividades
-            missao={MISSAO}
-            etapaAtual={etapaAtual}
-            aoRetomar={abrirEtapaAtual}
-            aoVerTrilha={() => setVisao("trilha")}
-          />
-        ) : (
-        <>
-        <section className="home-intro">
-          <div className="home-intro-texto">
-            <h1>Sua jornada começa aqui.</h1>
-            <p>
-              Competência <strong>{MISSAO.competencia}</strong>, sub-trilha <strong>{MISSAO.nome}</strong>:{" "}
-              {MISSAO.habilidade.charAt(0).toLowerCase() + MISSAO.habilidade.slice(1)}.
-            </p>
-            <p>
-              Do nível {MISSAO.nivelOrigem} para o {MISSAO.nivelAlvo} (de {MISSAO.niveis}). São{" "}
-              {TOTAL}{" "}
-              tarefas curtas, e o troféu fecha a sub-trilha.
-              <span className="so-desktop"> Toque no nó ativo para ver a próxima tarefa.</span>
-            </p>
-          </div>
-
-        </section>
-
-        {/* progresso em uma linha, logo acima da trilha */}
-        <div className="home-progresso" aria-label="Seu progresso na sub-trilha">
-          <span className="progresso-trilho-home" aria-hidden="true">
-            <span style={{ transform: `scaleX(${Math.max(progresso, 0.02)})` }} />
-          </span>
-          <span className="progresso-texto">
-            <b>{Math.min(etapaAtual, TOTAL)} de {TOTAL}</b> tarefas concluídas.{" "}
-            {concluida
-              ? "Falta o fechamento no troféu."
-              : `Agora: ${MISSAO.etapas[etapaAtual].tipo}.`}
-          </span>
-        </div>
-
-        <section className="home-trilha" aria-label="Trilha de soft skills">
-          <Trilha
-            etapas={MISSAO.etapas}
-            etapaAtual={etapaAtual}
-            onEtapa={aoClicarEtapa}
-            onTrofeu={() => setCartao("trofeu")}
-          />
-        </section>
-        </>
-        )}
+        {principal}
 
         <footer className="home-rodape">© 2026 Capacitação 4.0</footer>
       </main>
 
-      {cartao === "trofeu" && (
-        <TrofeuCartao missao={MISSAO} concluida={concluida} aoRefazer={aoRefazer} aoFechar={fecharCartao} />
+      {cartao === "trofeu" && sub && (
+        <TrofeuCartao
+          missao={sub}
+          concluida={feitasDe(subAberta) >= sub.etapas.length}
+          fechada={subAberta < subAtual}
+          aoRefazer={aoRefazer}
+          aoConcluir={aoFecharSubtrilha}
+          aoFechar={fecharCartao}
+        />
+      )}
+      {cartao === "trofeu-trilha" && trilha && (
+        <TrilhaTrofeuCartao trilha={trilha} fechadas={Math.min(subAtual, totalSubs)} aoFechar={fecharCartao} />
       )}
       {cartao === "lembretes" && (
         <LembretesCartao
@@ -421,13 +726,13 @@ export default function Home() {
           aoFechar={fecharCartao}
         />
       )}
-      {cartao && typeof cartao === "object" && (
+      {cartao && typeof cartao === "object" && sub && (
         <EtapaCartao
-          key={`${cartao.indice}-${cartao.estado}`}
-          missao={MISSAO}
+          key={`${sub.id}-${cartao.indice}-${cartao.estado}`}
+          missao={sub}
           indice={cartao.indice}
           estado={cartao.estado}
-          recusas={recusas[cartao.indice] || 0}
+          recusas={recusas[sub.id]?.[cartao.indice] || 0}
           aoComecar={aoComecar}
           aoRecusar={aoRecusar}
           aoFechar={fecharCartao}

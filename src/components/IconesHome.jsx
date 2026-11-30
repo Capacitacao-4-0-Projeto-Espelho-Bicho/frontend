@@ -215,19 +215,36 @@ export function IlustraOrganizacao() {
 /* ---------------- Nó (disco 3D) e troféu ---------------- */
 
 // Disco azul com lateral escura, como os nós do Figma.
-export function DiscoNo({ id, Ilustracao, atual }) {
+// Cores do disco: azul nos nós da trilha (sub-trilhas) e verde nos nós de
+// uma sub-trilha (tarefas), para os dois níveis não se confundirem.
+const TONS_DISCO = {
+  azul: {
+    topo: ["#3b63e6", "#2447c9"],
+    topoAtual: ["#4b74f2", "#2c55dc"],
+    lado: ["#151a33", "#262d52"],
+  },
+  verde: {
+    topo: ["#2a9f7c", "#1c7a60"],
+    topoAtual: ["#38c193", "#22987a"],
+    lado: ["#0d2824", "#1c463e"],
+  },
+};
+
+export function DiscoNo({ id, Ilustracao, atual, tom = "azul" }) {
   const g = `disco-${id}`;
+  const cores = TONS_DISCO[tom] ?? TONS_DISCO.azul;
+  const topo = atual ? cores.topoAtual : cores.topo;
   return (
     <svg className="disco" viewBox="0 0 120 96" aria-hidden="true">
       <defs>
         <linearGradient id={`${g}-topo`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor={atual ? "#4b74f2" : "#3b63e6"} />
-          <stop offset="1" stopColor={atual ? "#2c55dc" : "#2447c9"} />
+          <stop offset="0" stopColor={topo[0]} />
+          <stop offset="1" stopColor={topo[1]} />
         </linearGradient>
         <linearGradient id={`${g}-lado`} x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0" stopColor="#151a33" />
-          <stop offset="0.5" stopColor="#262d52" />
-          <stop offset="1" stopColor="#151a33" />
+          <stop offset="0" stopColor={cores.lado[0]} />
+          <stop offset="0.5" stopColor={cores.lado[1]} />
+          <stop offset="1" stopColor={cores.lado[0]} />
         </linearGradient>
       </defs>
       {/* lateral */}
@@ -310,6 +327,54 @@ export function Trofeu() {
       {/* faixa de luz que atravessa o troféu (animada no CSS) */}
       <g clipPath="url(#trofeu-recorte)">
         <rect className="trofeu-reflexo" x="-70" y="-10" width="46" height="190" fill="url(#trofeu-luz)" />
+      </g>
+    </svg>
+  );
+}
+
+// Medalha: fechamento de uma sub-trilha (o troféu fecha a trilha inteira).
+// Mesmo ouro, estrela e faixa de luz do troféu, na mesma caixa (168 x 172),
+// com a fita nos verdes da Home.
+export function Medalha() {
+  return (
+    <svg className="trofeu-svg medalha-svg" viewBox="0 0 168 172" aria-hidden="true">
+      <defs>
+        <linearGradient id="medalha-ouro" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#ffd84a" />
+          <stop offset="0.5" stopColor="#ffcc2e" />
+          <stop offset="1" stopColor="#e8a414" />
+        </linearGradient>
+        <linearGradient id="medalha-luz" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0" stopColor="#fff" stopOpacity="0" />
+          <stop offset="0.5" stopColor="#fff" stopOpacity="0.85" />
+          <stop offset="1" stopColor="#fff" stopOpacity="0" />
+        </linearGradient>
+        <clipPath id="medalha-recorte">
+          <circle cx="84" cy="112" r="52" />
+        </clipPath>
+      </defs>
+      {/* fita */}
+      <path d="M40 4h32l28 66H68z" fill="#1f8a62" />
+      <path d="M128 4H96L68 70h32z" fill="#8fd16a" />
+      <path d="M96 4h12L82 66h-8z" fill="rgba(255,255,255,0.35)" />
+      {/* argola */}
+      <rect x="62" y="56" width="44" height="14" rx="5" fill="#e8a414" />
+      {/* disco */}
+      <circle cx="84" cy="112" r="52" fill="url(#medalha-ouro)" />
+      <circle cx="84" cy="112" r="40" fill="none" stroke="#e09400" strokeWidth="4" />
+      {/* reflexo */}
+      <path d="M48 96c4-16 16-28 32-32" fill="none" stroke="rgba(255,255,255,0.55)" strokeWidth="6" strokeLinecap="round" />
+      {/* estrela (a mesma do troféu) */}
+      <path
+        d="M84 32l7.6 15.4 17 2.5-12.3 12 2.9 16.9L84 70.8 68.8 78.8l2.9-16.9-12.3-12 17-2.5z"
+        transform="translate(0 57)"
+        fill="#f0a500"
+        stroke="#e09400"
+        strokeWidth="1.5"
+        strokeLinejoin="round"
+      />
+      <g clipPath="url(#medalha-recorte)">
+        <rect className="trofeu-reflexo" x="-70" y="-10" width="46" height="190" fill="url(#medalha-luz)" />
       </g>
     </svg>
   );
