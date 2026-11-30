@@ -15,6 +15,8 @@ Abra `http://localhost:5173`. Em desenvolvimento, as chamadas para `/api` são r
 
 **Rotas do back-end:** [`docs/backend-api.md`](docs/backend-api.md) resume todas as rotas da API (o que cada uma faz, corpo, respostas, quem pode chamar e o que ainda falta), conferidas no código do back-end. Leia antes de integrar uma tela nova.
 
+**Trilhas, sub-trilhas e tarefas:** [`docs/trilhas.md`](docs/trilhas.md) explica a hierarquia (trilha = competência, sub-trilha = habilidade, tarefa = passo prático), os nomes de cada nível na tela, no código e na API, de onde vem cada dado e como a Home mostra os dois níveis.
+
 O Render gratuito dorme depois de 15 minutos sem uso. A primeira chamada pode levar até 1 minuto: o login e o cadastro mostram "Conectando ao servidor…" nesse caso, e a tela de login já manda uma chamada leve para acordá-lo assim que abre.
 
 Para usar um back-end rodando no seu computador, crie um `.env.local` com:
