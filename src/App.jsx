@@ -4,14 +4,15 @@ import Cadastro from "./pages/Cadastro";
 import Home from "./pages/Home";
 import Admin from "./pages/Admin";
 import Competencias from "./pages/Competencias";
+import Nivelamento from "./pages/Nivelamento";
 import { RotaProtegida } from "./components/RotaProtegida";
 import { LayoutAuth } from "./components/LayoutAuth";
 
 export default function App() {
   return (
     <Routes>
-      {/* Layout compartilhado: o painel lateral persiste entre login, cadastro
-          e a escolha de competências que vem logo depois do primeiro login */}
+      {/* Layout compartilhado: o painel lateral persiste entre login, cadastro,
+          a escolha de competências que vem logo depois do primeiro login e o nivelamento */}
       <Route element={<LayoutAuth />}>
         <Route path="/login" element={<Login />} />
         <Route path="/cadastro" element={<Cadastro />} />
@@ -20,6 +21,15 @@ export default function App() {
           element={
             <RotaProtegida>
               <Competencias />
+            </RotaProtegida>
+          }
+        />
+        {/* Nivelamento da competência escolhida: vem logo depois da escolha */}
+        <Route
+          path="/nivelamento"
+          element={
+            <RotaProtegida exigirCompetencias>
+              <Nivelamento />
             </RotaProtegida>
           }
         />

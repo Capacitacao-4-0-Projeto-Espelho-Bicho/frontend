@@ -1805,6 +1805,43 @@ button.atividade-cartao:active,
   color: var(--home-suave);
 }
 
+/* convite para o nivelamento (pages/Nivelamento.jsx) enquanto ele não foi concluído */
+.home-intro .home-nivelamento {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--esp-2) var(--esp-4);
+  width: fit-content;
+  max-width: 100%;
+  padding: var(--esp-3) var(--esp-3) var(--esp-3) var(--esp-4);
+  border: 1px solid color-mix(in srgb, var(--home-verde-claro) 55%, transparent);
+  border-radius: var(--raio-2);
+  background: color-mix(in srgb, var(--home-verde-claro) 12%, transparent);
+  font-size: var(--tipo-sm);
+}
+
+.home-nivelamento-acao {
+  min-height: 44px;
+  padding: 0 var(--esp-5);
+  border: 0;
+  border-radius: var(--raio-pilula);
+  background: var(--cor-broto);
+  color: #0c3a3b;
+  font: inherit;
+  font-weight: var(--peso-forte);
+  cursor: pointer;
+  transition: background-color var(--dur-rapida) var(--ease-padrao);
+}
+
+.home-nivelamento-acao:hover {
+  background: #a6e083;
+}
+
+.home-nivelamento-acao:focus-visible {
+  outline: 2px solid var(--home-verde);
+  outline-offset: 3px;
+}
+
 .home-carga {
   min-height: 40vh;
   align-content: start;

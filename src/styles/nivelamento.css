@@ -1,0 +1,258 @@
+/* Nivelamento logo depois da escolha das competências (pages/Nivelamento.jsx).
+   Fica dentro do LayoutAuth e usa as variáveis dele, como competencias.css:
+   funciona no tema claro e no céu sem cores próprias. As alternativas seguem
+   o mesmo cartão das competências, com a letra no lugar da prioridade. */
+
+.nivelamento {
+  --nivelamento-borda: var(--cor-input-borda);
+  --nivelamento-marcador: color-mix(in srgb, var(--cor-texto) 65%, transparent);
+  --nivelamento-tinta-marcada: #fff; /* letra sobre o fundo verde */
+}
+
+:root[data-tema="ceu"] .nivelamento {
+  --nivelamento-borda: rgba(255, 255, 255, 0.18);
+  --nivelamento-tinta-marcada: #0c3a3b;
+}
+
+/* títulos recebem o foco a cada passo só para o leitor de tela anunciar */
+.nivelamento [tabindex="-1"]:focus {
+  outline: none;
+}
+
+.nivelamento-competencia {
+  margin: 0 0 var(--esp-3);
+  font-size: var(--tipo-xs);
+  font-weight: var(--peso-medio);
+  color: var(--cor-link);
+  overflow-wrap: anywhere;
+}
+
+.nivelamento-aviso-linha {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--esp-2) var(--esp-4);
+}
+
+/* ---------- Pergunta ---------- */
+.nivelamento-questao {
+  min-width: 0;
+  margin: 0 0 var(--esp-5);
+  padding: 0;
+  border: 0;
+}
+
+.nivelamento-questao.entra-avancar {
+  animation: entra-da-direita var(--dur-media) var(--ease-saida) both;
+}
+
+.nivelamento-questao.entra-voltar {
+  animation: entra-da-esquerda var(--dur-media) var(--ease-saida) both;
+}
+
+.nivelamento-enunciado {
+  margin: 0 0 var(--esp-3);
+  font-size: var(--tipo-md);
+  font-weight: var(--peso-forte);
+  line-height: 1.4;
+  color: var(--cor-titulo);
+  overflow-wrap: anywhere;
+}
+
+.nivelamento-instrucoes {
+  margin: 0 0 var(--esp-4);
+  font-size: var(--tipo-xs);
+  line-height: 1.5;
+  color: var(--cor-texto);
+}
+
+.nivelamento-alternativas {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--esp-2);
+  margin: var(--esp-4) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nivelamento-alternativa {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--esp-3);
+  padding: var(--esp-3);
+  border: 1px solid var(--nivelamento-borda);
+  border-radius: var(--raio-1);
+  background: var(--cor-input-fundo);
+  cursor: pointer;
+  transition:
+    background-color var(--dur-rapida) var(--ease-padrao),
+    border-color var(--dur-rapida) var(--ease-padrao);
+}
+
+/* o rádio nativo some, mas continua recebendo foco, setas e cliques pelo rótulo */
+.nivelamento-alternativa input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  opacity: 0;
+}
+
+.nivelamento-alternativa:has(input:focus-visible) {
+  outline: 2px solid var(--cor-foco);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) {
+  .nivelamento-alternativa:not(:has(input:disabled)):hover {
+    border-color: var(--cor-roxo);
+  }
+}
+
+.nivelamento-alternativa.marcada {
+  border-color: var(--cor-roxo);
+  background: color-mix(in srgb, var(--cor-roxo) 12%, transparent);
+}
+
+.nivelamento-alternativa:has(input:disabled) {
+  cursor: progress;
+}
+
+.nivelamento-alternativa:not(:has(input:disabled)):active {
+  transform: scale(0.98);
+  transition: transform 60ms var(--ease-padrao);
+}
+
+.nivelamento-letra {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 1.5px solid var(--nivelamento-marcador);
+  border-radius: 50%;
+  font-size: var(--tipo-xs);
+  font-weight: var(--peso-forte);
+  color: var(--cor-texto);
+  transition:
+    background-color var(--dur-rapida) var(--ease-padrao),
+    border-color var(--dur-rapida) var(--ease-padrao);
+}
+
+.nivelamento-alternativa.marcada .nivelamento-letra {
+  border-color: var(--cor-roxo);
+  background: var(--cor-roxo);
+  color: var(--nivelamento-tinta-marcada);
+  animation: marcador-enche var(--dur-media) var(--ease-saida);
+}
+
+@keyframes marcador-enche {
+  from { transform: scale(0.7); }
+  to   { transform: scale(1); }
+}
+
+.nivelamento-alternativa-texto {
+  min-width: 0;
+  padding-top: 3px; /* alinha a 1ª linha ao centro da letra */
+  font-size: var(--tipo-sm);
+  line-height: 1.45;
+  color: var(--cor-titulo);
+  overflow-wrap: anywhere;
+}
+
+.nivelamento-nota {
+  margin: var(--esp-4) 0 0;
+  font-size: var(--tipo-xs);
+  color: var(--cor-rodape);
+}
+
+/* ---------- Resultado ---------- */
+.nivelamento-resultado {
+  margin: 0 0 var(--esp-5);
+  padding: var(--esp-4);
+  border: 1px solid color-mix(in srgb, var(--cor-roxo) 45%, transparent);
+  border-radius: var(--raio-2);
+  background: color-mix(in srgb, var(--cor-roxo) 10%, transparent);
+  animation: conteudo-entra var(--dur-media) var(--ease-saida) both;
+}
+
+.nivelamento-nivel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--esp-1) var(--esp-3);
+  margin: 0 0 var(--esp-3);
+}
+
+.nivelamento-nivel-numero {
+  font-size: var(--tipo-xl);
+  font-weight: var(--peso-forte);
+  line-height: 1.1;
+  color: var(--cor-titulo);
+}
+
+.nivelamento-nivel-nome {
+  font-size: var(--tipo-md);
+  font-weight: var(--peso-medio);
+  color: var(--cor-link);
+}
+
+/* 4 degraus, cheios até o nível da pessoa */
+.nivelamento-escala {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--esp-1);
+  margin: 0 0 var(--esp-3);
+}
+
+.nivelamento-escala span {
+  height: 8px;
+  border-radius: var(--raio-pilula);
+  background: color-mix(in srgb, var(--cor-texto) 18%, transparent);
+}
+
+.nivelamento-escala span.cheio {
+  background: var(--cor-roxo);
+}
+
+:root[data-tema="ceu"] .nivelamento-escala span.cheio {
+  background: var(--cor-broto);
+}
+
+.nivelamento-pontos {
+  margin: 0;
+  font-size: var(--tipo-xs);
+  color: var(--cor-texto);
+}
+
+/* uma ação só (resultado e "ainda não está pronto"): fica à direita */
+.nivelamento-acoes-fim {
+  justify-content: flex-end;
+}
+
+/* celular: a ação principal ocupa o espaço que sobra, numa linha só */
+@media (max-width: 860px) {
+  .nivelamento .acoes-etapa .botao-secundario {
+    flex: 0 0 auto;
+    min-width: 0;
+  }
+
+  .nivelamento .acoes-etapa .botao-azul {
+    flex: 1 1 auto;
+    white-space: nowrap;
+  }
+}
+
+@media (min-width: 861px) {
+  .conteudo-form:has(.nivelamento) {
+    max-width: 600px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nivelamento-alternativa:not(:has(input:disabled)):active {
+    transform: none;
+  }
+}

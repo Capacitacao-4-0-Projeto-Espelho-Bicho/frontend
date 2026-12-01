@@ -107,6 +107,22 @@ export function AuthProvider({ children }) {
     return lista;
   }, []);
 
+  // A tela de nivelamento abre ou conclui uma avaliação: a situação muda na
+  // lista guardada sem outra chamada ao GET, e a Home já monta a trilha a
+  // partir do nível novo.
+  const atualizarNivelamento = useCallback((competenciaId, situacao) => {
+    setEscolhas((atual) =>
+      atual.lista
+        ? {
+            ...atual,
+            lista: atual.lista.map((c) =>
+              c.competencia_id === competenciaId ? { ...c, nivelamento: situacao } : c
+            ),
+          }
+        : atual
+    );
+  }, []);
+
   const entrar = useCallback(async (credenciais, opcoes) => {
     const dados = await authService.login(credenciais, opcoes);
     setToken(dados.access_token);
@@ -152,6 +168,7 @@ export function AuthProvider({ children }) {
         competenciasEscolhidas,
         carregarCompetenciasEscolhidas,
         salvarCompetenciasEscolhidas,
+        atualizarNivelamento,
       }}
     >
       {children}

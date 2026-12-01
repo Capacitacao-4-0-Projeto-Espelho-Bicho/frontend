@@ -5,6 +5,7 @@ import { montarTrilha } from "../data/trilhas";
 
 // Trilha da Home: a competência que a pessoa escolheu (GET /api/usuarios/me/competencias)
 // e as habilidades dela como sub-trilhas (GET /api/competencias/{id}/habilidades).
+// O nível de partida vem do nivelamento concluído (pages/Nivelamento.jsx).
 // Usa a primeira competência escolhida. Na prática é a única, porque a tela
 // /competencias ainda envia só a prioridade 1 (ver pages/Competencias.jsx).
 export function useTrilha() {
@@ -60,5 +61,9 @@ export function useTrilha() {
   // só vale a trilha montada para a competência (e o nível) escolhidos agora
   const atual = montada.chave === chave ? montada.trilha : null;
 
-  return { trilha: atual, carregando: !atual && !erro, demorando, erro, recarregar };
+  // situação do nivelamento da trilha ({ status, avaliacao_id, nivel }): a Home
+  // convida para o nivelamento enquanto ele não estiver concluído
+  const nivelamento = escolhida?.nivelamento ?? null;
+
+  return { trilha: atual, nivelamento, carregando: !atual && !erro, demorando, erro, recarregar };
 }

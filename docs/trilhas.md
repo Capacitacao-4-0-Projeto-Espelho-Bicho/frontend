@@ -4,7 +4,7 @@ Referência para agentes e para a equipe do front. Leia antes de mexer na Home, 
 telas de tarefa, na aba Atividades ou no painel admin. As rotas da API estão em
 [`backend-api.md`](backend-api.md).
 
-Estado descrito: front na branch `feat/recom`, 30/11/2026; back-end no commit `16bbbcd`.
+Estado descrito: front na branch `feat/recom`, 01/12/2026; back-end no commit `16bbbcd`.
 
 ## A hierarquia em uma figura
 
@@ -59,7 +59,7 @@ Trilha  = 1 competência (soft skill) escolhida pela pessoa
 | Nível | Fonte | Detalhe |
 |---|---|---|
 | Trilha | API: `GET /api/usuarios/me/competencias` | A Home usa a **primeira** competência escolhida. Na prática só há uma, porque `/competencias` envia só a prioridade 1 (`ENVIADAS` em `pages/Competencias.jsx`). |
-| Nível de partida | Mesma rota, `nivelamento.nivel` | Se `status === "concluida"`, a trilha vai do nível `nivel.id` para o seguinte. Sem nivelamento, vai do 1 para o 2. No nível 4 a pessoa trabalha para se manter. |
+| Nível de partida | Mesma rota, `nivelamento.nivel` | Se `status === "concluida"`, a trilha vai do nível `nivel.id` para o seguinte. Sem nivelamento, vai do 1 para o 2. No nível 4 a pessoa trabalha para se manter. O nivelamento é feito em `/nivelamento` (`pages/Nivelamento.jsx`), logo depois da escolha das competências. |
 | Sub-trilhas | API: `GET /api/competencias/{id}/habilidades` | Ordenadas por `ordem`. O banco tem de 3 a 6 por competência, 46 no total (contagem em `backend-api.md`). **Não invente sub-trilhas:** se vier `[]`, a Home mostra 4 genéricas (`subtrilhasGenericas`) com um aviso. |
 | Tarefas | **Front**: `data/trilhas.js` | Provisório: o back-end não tem tarefas por habilidade. Ver abaixo. |
 | Progresso | **Front**: memória da Home | Não há rota de progresso. Recarregar a página zera o progresso. |
@@ -182,7 +182,7 @@ A Home tem dois níveis e usa o mesmo componente `Trilha` nos dois.
 
 | Arquivo | Papel |
 |---|---|
-| `src/hooks/useTrilha.js` | Busca a competência escolhida e as habilidades e devolve `{ trilha, carregando, demorando, erro, recarregar }`. |
+| `src/hooks/useTrilha.js` | Busca a competência escolhida e as habilidades e devolve `{ trilha, nivelamento, carregando, demorando, erro, recarregar }`. A Home usa `nivelamento` para o convite ao nivelamento. |
 | `src/data/trilhas.js` | Monta trilha → sub-trilhas → tarefas. Modelo de tarefas, descritores e sub-trilhas genéricas. |
 | `src/data/missaoDemo.js` | Tarefas escritas à mão da habilidade 20, `MOTIVOS_RECUSA`, `TEMPOS_DIA`, `MOTIVOS_NAO_ATINGIU`. |
 | `src/pages/Home.jsx` | Os dois níveis, a navegação pela URL, o estado do progresso, os lembretes e os cartões. |
@@ -191,8 +191,9 @@ A Home tem dois níveis e usa o mesmo componente `Trilha` nos dois.
 | `src/components/EtapaCartao.jsx` | Cartão da tarefa, `TrofeuCartao` (medalha da sub-trilha), `TrilhaTrofeuCartao`, `LembretesCartao`. |
 | `src/components/TarefaFluxo.jsx` | Tela de uma tarefa: introdução (só na 1ª vez), a tarefa e a autoavaliação. |
 | `src/components/PainelAtividades.jsx` | Aba "Atividades": progresso da sub-trilha atual e a lista de sub-trilhas. |
-| `src/context/AuthContext.jsx` | `competenciasEscolhidas`. Chamadas simultâneas de `carregarCompetenciasEscolhidas` dividem uma requisição. |
-| `src/pages/Competencias.jsx` | Escolha das competências depois do primeiro login. Define qual é a trilha. |
+| `src/context/AuthContext.jsx` | `competenciasEscolhidas`. Chamadas simultâneas de `carregarCompetenciasEscolhidas` dividem uma requisição. `atualizarNivelamento` troca a situação do nivelamento na lista guardada. |
+| `src/pages/Competencias.jsx` | Escolha das competências depois do primeiro login. Define qual é a trilha. Ao salvar, leva a `/nivelamento` (ou direto à Home, se o nivelamento já foi feito). |
+| `src/pages/Nivelamento.jsx` | Nivelamento da competência da trilha: abre ou retoma, uma pergunta por tela, conclui e mostra o nível. "Fazer depois" leva à Home. Com 409 de questões faltando, a trilha fica no nível 1. |
 | `src/pages/Admin.jsx` | Cadastro de atividades por competência e "sub-trilha" (habilidade). Ainda não alimenta a Home. |
 | `src/styles/home.css` | Seção "Níveis da trilha": selo, painel, botão de voltar e quadro das tarefas. |
 
@@ -220,4 +221,6 @@ A Home tem dois níveis e usa o mesmo componente `Trilha` nos dois.
   - um link direto `/?subtrilha=<id>` para uma sub-trilha liberada (abre nela) e para uma
     bloqueada (fica na trilha);
   - uma competência com 3 sub-trilhas (a 4);
-  - um nivelamento concluído (muda o nível de partida).
+  - um nivelamento concluído (muda o nível de partida);
+  - o nivelamento em `/nivelamento`: o mock precisa ter questões para uma competência (o
+    banco inicial não tem nenhuma) e devolver 409 para outra, para ver os dois caminhos.

@@ -54,9 +54,9 @@ de novo a cada tarefa.
 | POST | `/api/tarefas` | gestor, admin | Cria uma questão de nivelamento (tarefa) com 2 a 5 alternativas. | não usada |
 | GET | `/api/usuarios/me/competencias` | usuario, gestor, admin | Lista as competências que a pessoa escolheu e a situação do nivelamento de cada uma. | `services/nivelamento.js` |
 | PUT | `/api/usuarios/me/competencias` | usuario, gestor, admin | Substitui a seleção de competências da pessoa. | `services/nivelamento.js` |
-| POST | `/api/usuarios/me/competencias/{competencia_id}/nivelamento` | usuario, gestor, admin | Inicia ou retoma o questionário de nivelamento de uma competência escolhida. | não usada |
-| PUT | `/api/usuarios/me/nivelamentos/{avaliacao_id}/questoes/{tarefa_id}/resposta` | usuario, gestor, admin | Grava (ou troca) a alternativa escolhida numa questão do nivelamento. | não usada |
-| POST | `/api/usuarios/me/nivelamentos/{avaliacao_id}/concluir` | usuario, gestor, admin | Fecha o nivelamento, calcula o percentual e define o nível da pessoa. | não usada |
+| POST | `/api/usuarios/me/competencias/{competencia_id}/nivelamento` | usuario, gestor, admin | Inicia ou retoma o questionário de nivelamento de uma competência escolhida. | `services/nivelamento.js` (`pages/Nivelamento.jsx`) |
+| PUT | `/api/usuarios/me/nivelamentos/{avaliacao_id}/questoes/{tarefa_id}/resposta` | usuario, gestor, admin | Grava (ou troca) a alternativa escolhida numa questão do nivelamento. | `services/nivelamento.js` (`pages/Nivelamento.jsx`) |
+| POST | `/api/usuarios/me/nivelamentos/{avaliacao_id}/concluir` | usuario, gestor, admin | Fecha o nivelamento, calcula o percentual e define o nível da pessoa. | `services/nivelamento.js` (`pages/Nivelamento.jsx`) |
 | PATCH | `/api/usuarios/{usuario_id}/papel` | admin | Muda o papel de um usuário (usuario, gestor ou admin). | não usada |
 
 Fora de `/api`: `GET /dev` (Swagger UI) e `GET /apispec_1.json` (spec OpenAPI 2.0).
@@ -197,7 +197,15 @@ habilidade. Fluxo:
 5. `GET /api/usuarios/me/competencias` passa a mostrar `concluida` com o nível.
 
 Antes disso, gestor ou admin cadastram as questões em `POST /api/tarefas`. Sem uma questão
-para **cada** habilidade da competência, o passo 2 devolve 409.
+para **cada** habilidade da competência, o passo 2 devolve 409. **O `db/init.sql` não traz
+nenhuma questão**, então num banco novo todo nivelamento dá 409 até alguém cadastrar.
+
+**No front:** depois de salvar a escolha em `/competencias`, a pessoa vai para `/nivelamento`
+(`pages/Nivelamento.jsx`), que faz os passos 2 a 4 para a primeira competência escolhida (a
+trilha da Home). O PUT de resposta só é enviado quando a alternativa marcada muda. O resultado
+atualiza a lista guardada no `AuthContext` (`atualizarNivelamento`), sem outro GET. Com 409
+de questões faltando, a tela diz que o nivelamento ainda não está pronto e a trilha fica no
+nível 1. A Home convida para o nivelamento enquanto ele não estiver concluído.
 
 ### POST `/api/tarefas`
 Cria uma questão de nivelamento (no banco, "tarefa") com as alternativas. Só gestor e admin.

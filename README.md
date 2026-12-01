@@ -35,9 +35,11 @@ src/
   services/auth.js       rotas /api/auth/register e /api/auth/login
   services/catalogo.js   competências, habilidades (sub-trilhas) e níveis
   services/atividades.js listar e cadastrar atividades (tarefas práticas)
-  services/nivelamento.js competências escolhidas pela pessoa (GET/PUT /api/usuarios/me/competencias)
+  services/nivelamento.js competências escolhidas pela pessoa e o questionário de nivelamento
   context/AuthContext.jsx estado de login compartilhado (useAuth), incluindo as competências escolhidas
   pages/Competencias.jsx escolha das 3 competências, em ordem de prioridade, depois do primeiro login
+  pages/Nivelamento.jsx  nivelamento da competência da trilha (uma pergunta por tela), logo depois da escolha
+  styles/nivelamento.css estilo do nivelamento (dentro do layout do login)
   styles/competencias.css estilo da escolha de competências (dentro do layout do login)
   pages/Admin.jsx        painel admin em /admin: cadastro e lista de tarefas práticas
   components/FormularioAtividade.jsx, TabelaAtividades.jsx  partes do painel admin
@@ -62,6 +64,7 @@ src/
 - **Painel admin (`/admin`):** abre para qualquer pessoa logada, porque o login só devolve o token e a API não tem `GET /me` nem o papel no JWT. Quem não é gestor/admin recebe 403 ao publicar, e a tela mostra a mensagem. Quando o papel estiver disponível, esconder a rota de quem não tem permissão. Cada tarefa é enviada com uma questão fixa de autoavaliação (1 a 4), porque `POST /api/atividades` exige questões e alternativas, e a duração (`duracao_min`) é derivada do tempo escolhido (15/30/60). A coluna "Status" do design ficou de fora: a API não tem esse dado.
 - **Sessão expirada:** chamadas autenticadas que voltam 401/422 apagam o token e levam ao login com aviso (`services/api.js`).
 - **Escolha de competências (`/competencias`):** depois do login, quem ainda não tem competências escolhidas (`GET /api/usuarios/me/competencias` devolve `[]`) escolhe 3 das competências de `GET /api/competencias`, da maior para a menor prioridade. A Home confere o mesmo e manda para essa tela quem ainda não escolheu. Como **o back-end ainda não guarda a ordem** (`usuario_competencia` não tem coluna de prioridade e o GET devolve a lista ordenada por ID), por enquanto só a prioridade 1 é enviada em `PUT /api/usuarios/me/competencias`; as outras duas ficam só na tela. Quando o back-end guardar a prioridade (ex.: coluna `prioridade` preenchida pela posição em `competencia_ids` e GET ordenado por ela), basta trocar `ENVIADAS` para `ESCOLHAS` em `pages/Competencias.jsx`.
+- **Nivelamento (`/nivelamento`):** depois de salvar as competências, a pessoa responde ao nivelamento da prioridade 1 (uma pergunta por habilidade, rotas `/api/usuarios/me/.../nivelamento`). O resultado define o nível de partida da trilha na Home. A pessoa pode deixar para depois, e a Home convida a voltar enquanto o nivelamento não estiver concluído. **O banco inicial não tem questões de nivelamento:** enquanto gestor ou admin não cadastrarem uma questão para cada habilidade (`POST /api/tarefas`, ainda sem tela no painel admin), a API devolve 409 e a tela avisa que o nivelamento ainda não está pronto (a trilha começa no nível 1).
 
 - **Opções do cadastro:** os valores enviados em `constants/perfil.js` seguem o Figma. A API aceita qualquer texto de até 30 caracteres nesses campos; a lista oficial ainda precisa ser fechada com o back-end.
 - **CORS:** a API ainda não usa `flask-cors`. Em desenvolvimento não faz falta (o proxy do Vite chama a API pelo servidor), mas é necessário antes de publicar o front.

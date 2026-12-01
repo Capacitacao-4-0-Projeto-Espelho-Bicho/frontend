@@ -10,6 +10,7 @@ import { TEMPOS_DIA } from "../data/missaoDemo";
 import { textoNiveis } from "../data/trilhas";
 import { useTrilha } from "../hooks/useTrilha";
 import { registrarEvento } from "../services/rastreio";
+import { nivelamentoIndisponivel } from "../services/nivelamento";
 import { FundoHome, useTema } from "../components/FundoHome";
 import { LogoCerebro } from "../components/LogoCerebro";
 import {
@@ -75,7 +76,20 @@ export default function Home() {
       navigate("/login", { replace: true });
     }, "sair");
   const tema = useTema();
-  const { trilha, demorando, erro, recarregar } = useTrilha();
+  const { trilha, nivelamento, demorando, erro, recarregar } = useTrilha();
+  // Convite para o nivelamento enquanto ele não estiver concluído (a pessoa
+  // escolheu "Fazer depois" ou parou no meio). Some nesta aba se a API disse
+  // que a competência ainda não tem as questões cadastradas.
+  const convite =
+    trilha && nivelamento && nivelamento.status !== "concluida" && !nivelamentoIndisponivel(trilha.id)
+      ? nivelamento.status === "em_andamento"
+        ? { texto: "Você começou o nivelamento e ainda não terminou.", acao: "Continuar o nivelamento" }
+        : { texto: "Sem o nivelamento, a trilha começa no nível 1.", acao: "Descobrir meu nível" }
+      : null;
+  const abrirNivelamento = () => {
+    registrarEvento("nivelamento_pela_home", { status: nivelamento?.status });
+    transicao(() => navigate("/nivelamento"), "sair");
+  };
   const [aviso, setAviso] = useState(""); // texto do aviso no rodapé
   const [desfazer, setDesfazer] = useState(null); // ação opcional do aviso
   const [rolou, setRolou] = useState(false);
@@ -447,6 +461,14 @@ export default function Home() {
               {textoNiveis(trilha)}.
               <span className="so-desktop"> Toque na sub-trilha atual para ver as tarefas dela.</span>
             </p>
+            {convite && (
+              <p className="home-nivelamento">
+                <span>{convite.texto}</span>
+                <button type="button" className="home-nivelamento-acao" onClick={abrirNivelamento}>
+                  {convite.acao}
+                </button>
+              </p>
+            )}
             {trilha.provisoria && (
               <p className="home-nota">
                 Esta competência ainda não tem habilidades cadastradas, então as sub-trilhas são provisórias.

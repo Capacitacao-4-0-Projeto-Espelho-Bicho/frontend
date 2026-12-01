@@ -11,7 +11,8 @@ import "../styles/competencias.css";
 // lista "Sua ordem de prioridade" permite trocar a ordem sem desmarcar.
 // A escolha é salva em PUT /api/usuarios/me/competencias. O back-end ainda não
 // guarda a ordem (ver services/nivelamento.js), então por enquanto só a
-// prioridade 1 é enviada como competência escolhida.
+// prioridade 1 é enviada como competência escolhida. Depois de salvar, a pessoa
+// segue para o nivelamento dessa competência (pages/Nivelamento.jsx).
 
 const ESCOLHAS = 3;
 // Quantas das escolhas, a partir da prioridade 1, vão para o back-end.
@@ -209,9 +210,17 @@ export default function Competencias() {
 
     setEnviando(true);
     try {
-      await salvarCompetenciasEscolhidas(ordem.slice(0, ENVIADAS), { aoDemorar: () => setDemorando(true) });
-      // o cérebro do painel voa até o logo da Home, como no login
-      transicao(() => navigate("/", { replace: true }), "entrar");
+      const lista = await salvarCompetenciasEscolhidas(ordem.slice(0, ENVIADAS), {
+        aoDemorar: () => setDemorando(true),
+      });
+      // A próxima tela é o nivelamento da trilha (a prioridade 1), no mesmo
+      // layout. Se ele já foi feito (a pessoa voltou a uma competência que já
+      // tinha escolhido), o cérebro do painel voa direto até o logo da Home.
+      if (lista?.[0]?.nivelamento?.status === "concluida") {
+        transicao(() => navigate("/", { replace: true }), "entrar");
+      } else {
+        navigate("/nivelamento", { replace: true });
+      }
     } catch (err) {
       setErro(err.message);
     } finally {
