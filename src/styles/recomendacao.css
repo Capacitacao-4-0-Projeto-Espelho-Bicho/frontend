@@ -1,0 +1,72 @@
+/* Tarefas recomendadas (competência 3): escolha do tempo. */
+
+.tempo-agora {
+  margin: var(--esp-4) 0 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.tempo-agora legend {
+  padding: 0;
+  margin-bottom: var(--esp-2);
+  font-size: var(--tipo-sm);
+  font-weight: var(--peso-medio);
+}
+
+.tempo-agora-opcoes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--esp-2);
+  max-width: 28rem;
+}
+
+.tempo-agora-opcao {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  padding: 0 var(--esp-2);
+  border: 1px solid var(--home-linha);
+  border-radius: var(--raio-1);
+  font-size: var(--tipo-sm);
+  text-align: center;
+  cursor: pointer;
+  transition: border-color var(--dur-rapida) var(--ease-padrao), background-color var(--dur-rapida) var(--ease-padrao);
+}
+
+.tempo-agora-opcao:hover {
+  background: var(--home-hover);
+}
+
+/* o rádio fica invisível, mas continua acessível pelo teclado */
+.tempo-agora-opcao input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.tempo-agora-opcao:has(input:checked) {
+  border-color: var(--home-verde);
+  background: rgba(143, 209, 106, 0.16);
+  color: var(--home-tinta);
+}
+
+.tempo-agora-opcao:has(input:focus-visible) {
+  outline: 2px solid var(--cor-foco);
+  outline-offset: 2px;
+}
+
+.tempo-agora-nota {
+  margin: var(--esp-2) 0 0;
+  font-size: var(--tipo-xs);
+  color: var(--home-suave);
+}
+
+@media (max-width: 480px) {
+  .tempo-agora-opcoes {
+    grid-template-columns: 1fr;
+  }
+}
