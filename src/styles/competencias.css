@@ -1,0 +1,315 @@
+/* Escolha de competências depois do primeiro login (pages/Competencias.jsx).
+   Fica dentro do LayoutAuth e usa as variáveis dele (--cor-roxo, --cor-titulo,
+   --cor-input-borda...), então funciona no tema claro e no céu sem cores próprias. */
+
+.competencias {
+  --competencia-borda: var(--cor-input-borda);
+  --competencia-marcador: color-mix(in srgb, var(--cor-texto) 65%, transparent);
+  --competencia-tinta-marcada: #fff; /* número sobre o fundo verde */
+}
+
+:root[data-tema="ceu"] .competencias {
+  --competencia-borda: rgba(255, 255, 255, 0.18);
+  --competencia-tinta-marcada: #0c3a3b;
+}
+
+.competencias .so-leitor {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ---------- Cartões das competências ---------- */
+.competencias-grupo {
+  min-width: 0; /* fieldset não estoura a grade */
+  margin: 0 0 var(--esp-5);
+  padding: 0;
+  border: 0;
+}
+
+.competencias-contagem {
+  margin: 0 0 var(--esp-3);
+  font-size: var(--tipo-xs);
+  color: var(--cor-rodape);
+}
+
+/* minmax(0, 1fr): uma palavra longa não alarga a coluna além da tela */
+.competencias-lista,
+.prioridades-lista {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--esp-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.competencia-nome,
+.competencia-descricao,
+.prioridade-nome {
+  overflow-wrap: anywhere;
+  hyphens: auto; /* <html lang="pt-br">: quebra com hífen onde o navegador souber */
+}
+
+.competencias-lista > li {
+  display: flex; /* cartões da mesma linha com a mesma altura */
+}
+
+.competencia-opcao {
+  position: relative;
+  flex: 1;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--esp-3);
+  padding: var(--esp-3);
+  border: 1px solid var(--competencia-borda);
+  border-radius: var(--raio-1);
+  background: var(--cor-input-fundo);
+  cursor: pointer;
+  transition:
+    background-color var(--dur-rapida) var(--ease-padrao),
+    border-color var(--dur-rapida) var(--ease-padrao),
+    opacity var(--dur-rapida) var(--ease-padrao);
+}
+
+/* a caixa nativa some, mas continua recebendo foco e cliques pelo rótulo */
+.competencia-opcao input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  opacity: 0;
+}
+
+.competencia-opcao:has(input:focus-visible) {
+  outline: 2px solid var(--cor-foco);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) {
+  .competencia-opcao:not(:has(input:disabled)):hover {
+    border-color: var(--cor-roxo);
+  }
+}
+
+.competencia-opcao.marcada {
+  border-color: var(--cor-roxo);
+  background: color-mix(in srgb, var(--cor-roxo) 12%, transparent);
+}
+
+/* com 3 escolhidas, as outras ficam apagadas até alguém ser desmarcado */
+.competencia-opcao:has(input:disabled) {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.competencia-opcao:not(:has(input:disabled)):active {
+  transform: scale(0.98);
+  transition: transform 60ms var(--ease-padrao);
+}
+
+/* círculo vazio; ao marcar, enche de verde e mostra a prioridade */
+.competencia-marcador {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 1.5px solid var(--competencia-marcador);
+  border-radius: 50%;
+  font-size: var(--tipo-xs);
+  font-weight: var(--peso-forte);
+  color: var(--competencia-tinta-marcada);
+  transition:
+    background-color var(--dur-rapida) var(--ease-padrao),
+    border-color var(--dur-rapida) var(--ease-padrao),
+    transform var(--dur-rapida) var(--ease-saida);
+}
+
+.competencia-opcao.marcada .competencia-marcador {
+  border-color: var(--cor-roxo);
+  background: var(--cor-roxo);
+  animation: marcador-enche var(--dur-media) var(--ease-saida);
+}
+
+@keyframes marcador-enche {
+  from { transform: scale(0.7); }
+  to   { transform: scale(1); }
+}
+
+.competencia-textos {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-1);
+  min-width: 0;
+}
+
+.competencia-nome {
+  font-size: var(--tipo-sm);
+  font-weight: var(--peso-medio);
+  line-height: 1.35;
+  color: var(--cor-titulo);
+}
+
+.competencia-descricao {
+  font-size: var(--tipo-xs);
+  line-height: 1.45;
+  color: var(--cor-texto);
+}
+
+/* esqueleto enquanto o catálogo carrega */
+.competencia-esqueleto {
+  height: 96px;
+  border-radius: var(--raio-1);
+  background: color-mix(in srgb, var(--cor-texto) 10%, transparent);
+  animation: esqueleto-pulsa 1.1s ease-in-out infinite alternate;
+}
+
+@keyframes esqueleto-pulsa {
+  from { opacity: 0.55; }
+  to   { opacity: 1; }
+}
+
+/* ---------- Sua ordem de prioridade ---------- */
+.prioridades {
+  margin: 0 0 var(--esp-5);
+}
+
+.prioridades-titulo {
+  margin: 0 0 var(--esp-3);
+  font-size: var(--tipo-sm);
+  font-weight: var(--peso-forte);
+  color: var(--cor-titulo);
+}
+
+.prioridade-item {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-3);
+  min-height: 60px;
+  padding: var(--esp-2) var(--esp-2) var(--esp-2) var(--esp-3);
+  border: 1px solid color-mix(in srgb, var(--cor-roxo) 45%, transparent);
+  border-radius: var(--raio-1);
+  background: color-mix(in srgb, var(--cor-roxo) 10%, transparent);
+  animation: conteudo-entra var(--dur-media) var(--ease-saida) both;
+}
+
+.prioridade-item.vazio {
+  border-style: dashed;
+  border-color: var(--competencia-borda);
+  background: transparent;
+  animation: none;
+}
+
+.prioridade-numero {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--cor-roxo);
+  font-size: var(--tipo-xs);
+  font-weight: var(--peso-forte);
+  color: var(--competencia-tinta-marcada);
+}
+
+.prioridade-item.vazio .prioridade-numero {
+  border: 1.5px dashed var(--competencia-marcador);
+  background: transparent;
+  color: var(--cor-rodape);
+}
+
+.prioridade-nome {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--tipo-sm);
+  line-height: 1.35;
+  color: var(--cor-titulo);
+}
+
+.prioridade-item.vazio .prioridade-nome {
+  font-size: var(--tipo-xs);
+  color: var(--cor-rodape);
+}
+
+.prioridade-acoes {
+  flex: 0 0 auto;
+  display: flex;
+  gap: var(--esp-1);
+}
+
+.prioridade-mover {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--competencia-borda);
+  border-radius: var(--raio-1);
+  background: transparent;
+  color: var(--cor-titulo);
+  cursor: pointer;
+  transition:
+    border-color var(--dur-rapida) var(--ease-padrao),
+    color var(--dur-rapida) var(--ease-padrao);
+}
+
+@media (hover: hover) {
+  .prioridade-mover:hover:not(:disabled) {
+    border-color: var(--cor-roxo);
+    color: var(--cor-roxo);
+  }
+}
+
+/* seta sem efeito (topo/fim da lista) bem apagada; o tema céu deixa
+   botões desabilitados quase opacos, por isso o seletor mais forte */
+.competencias .prioridade-mover:disabled,
+:root[data-tema="ceu"] .pagina-auth .competencias .prioridade-mover:disabled {
+  opacity: 0.3;
+}
+
+/* erro ao carregar: mensagem e "Tentar de novo" na mesma linha */
+.competencias-aviso-linha {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--esp-2) var(--esp-4);
+}
+
+/* celular: "Salvar e continuar" ocupa o espaço que sobra, numa linha só */
+@media (max-width: 860px) {
+  .competencias .acoes-etapa .botao-secundario {
+    flex: 0 0 auto;
+    min-width: 0;
+  }
+
+  .competencias .acoes-etapa .botao-azul {
+    flex: 1 1 auto;
+    white-space: nowrap;
+  }
+}
+
+/* ---------- Computador: mais largo, cartões em duas colunas ---------- */
+@media (min-width: 861px) {
+  .conteudo-form:has(.competencias) {
+    max-width: 640px;
+  }
+
+  .competencias-lista {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .competencia-opcao:not(:has(input:disabled)):active {
+    transform: none;
+  }
+}

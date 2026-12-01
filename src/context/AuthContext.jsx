@@ -1,6 +1,7 @@
-import { createContext, useContext, useState, useCallback, useEffect, useMemo } from "react";
+import { createContext, useContext, useState, useCallback, useEffect, useMemo, useRef } from "react";
 import { getToken, setToken, SESSAO_EXPIRADA } from "../services/api";
 import * as authService from "../services/auth";
+import * as nivelamento from "../services/nivelamento";
 
 const AuthContext = createContext(null);
 const EMAIL_KEY = "usuario_email";
@@ -69,6 +70,58 @@ export function AuthProvider({ children }) {
   const [email, setEmail] = useState(() => lerEmail());
   // true quando uma chamada autenticada perdeu a sessão; a tela de login avisa
   const [sessaoExpirada, setSessaoExpirada] = useState(false);
+  // Competências que a pessoa escolheu desenvolver (GET /api/usuarios/me/competencias).
+  // Guardadas junto do token que as buscou: assim uma resposta atrasada de
+  // outra sessão nunca vale para quem entrou depois.
+  const [escolhas, setEscolhas] = useState({ token: null, lista: null });
+  // null = ainda não sabemos; [] = ainda não escolheu (vai para /competencias)
+  const competenciasEscolhidas = escolhas.token === token ? escolhas.lista : null;
+
+  // Não lança erro: sem resposta, devolve null e a pessoa segue para a Home.
+  // Chamadas ao mesmo tempo (RotaProtegida e a trilha da Home) dividem uma
+  // única requisição; as `opcoes` (ex.: aoDemorar) valem as da primeira.
+  const pendente = useRef(null);
+  const carregarCompetenciasEscolhidas = useCallback((opcoes) => {
+    if (pendente.current) return pendente.current;
+    const tokenDaChamada = getToken();
+    const chamada = nivelamento
+      .listarEscolhidas(opcoes)
+      .then(
+        (lista) => {
+          setEscolhas({ token: tokenDaChamada, lista });
+          return lista;
+        },
+        () => null
+      )
+      .finally(() => {
+        if (pendente.current === chamada) pendente.current = null;
+      });
+    pendente.current = chamada;
+    return chamada;
+  }, []);
+
+  const salvarCompetenciasEscolhidas = useCallback(async (ids, opcoes) => {
+    const tokenDaChamada = getToken();
+    const lista = await nivelamento.salvarEscolhidas(ids, opcoes);
+    setEscolhas({ token: tokenDaChamada, lista });
+    return lista;
+  }, []);
+
+  // A tela de nivelamento abre ou conclui uma avaliação: a situação muda na
+  // lista guardada sem outra chamada ao GET, e a Home já monta a trilha a
+  // partir do nível novo.
+  const atualizarNivelamento = useCallback((competenciaId, situacao) => {
+    setEscolhas((atual) =>
+      atual.lista
+        ? {
+            ...atual,
+            lista: atual.lista.map((c) =>
+              c.competencia_id === competenciaId ? { ...c, nivelamento: situacao } : c
+            ),
+          }
+        : atual
+    );
+  }, []);
 
   const entrar = useCallback(async (credenciais, opcoes) => {
     const dados = await authService.login(credenciais, opcoes);
@@ -81,6 +134,7 @@ export function AuthProvider({ children }) {
   }, []);
 
   const sair = useCallback(() => {
+    pendente.current = null;
     setToken(null);
     setTokenState(null);
     gravarEmail(null);
@@ -103,7 +157,19 @@ export function AuthProvider({ children }) {
 
   return (
     <AuthContext.Provider
-      value={{ token, autenticado: Boolean(token), nome, nomeCompleto, sessaoExpirada, entrar, sair }}
+      value={{
+        token,
+        autenticado: Boolean(token),
+        nome,
+        nomeCompleto,
+        sessaoExpirada,
+        entrar,
+        sair,
+        competenciasEscolhidas,
+        carregarCompetenciasEscolhidas,
+        salvarCompetenciasEscolhidas,
+        atualizarNivelamento,
+      }}
     >
       {children}
     </AuthContext.Provider>

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   DiscoNo,
+  Medalha,
   Trofeu,
   IlustraComunicacao,
   IlustraEquipe,
@@ -10,9 +11,17 @@ import {
   IlustraOrganizacao,
 } from "./IconesHome";
 
-// Trilha da Home (Figma SCRUM-78). Cada nó é uma etapa da missão atual
-// ("Especificação das Missões e Etapas", seção 5), em ordem, e o troféu no fim é o fechamento da missão. Caminho, nós e troféu
-// são SVG: nítidos em qualquer tela, e cada etapa é um botão de verdade.
+// Caminho da Home (Figma SCRUM-78), usado nos dois níveis da trilha:
+//   - trilha (competência): cada nó é uma sub-trilha (habilidade) e o troféu fecha a trilha;
+//   - sub-trilha: cada nó é uma tarefa ("Especificação das Missões e Etapas",
+//     seção 5) e a medalha fecha a sub-trilha.
+// `variante` muda o visual de cada nível: "trilha" tem discos azuis e troféu;
+// "subtrilha" (padrão: tarefas) tem discos verdes e medalha. `rotulo`,
+// `rotuloTrofeu` e `textoBalao` dão os nomes. Caminho, nós e prêmio são SVG:
+// nítidos em qualquer tela, e cada nó é um botão de verdade.
+// Cada item tem `id`, `tipo` (1ª linha da dica) e, opcionais, `titulo`, `meta`
+// (linha pequena da dica; sem ela, a duração em minutos) e `selo` (texto
+// curto sempre visível abaixo do nó, ex.: "2/6").
 const ILUSTRACOES = {
   partida: IlustraOrganizacao, // prancheta: autoavaliação
   entender: IlustraCriatividade, // lâmpada: entender a habilidade
@@ -122,9 +131,21 @@ function useLayout() {
 const pct = (v, total) => `${(v / total) * 100}%`;
 
 // `previa`: versão só para olhar (tela "Como funciona"), sem cliques, com
-// "Você está aqui" no nó atual e "Destino" no troféu (design do João, SCRUM-88)
-export function Trilha({ etapas, etapaAtual = 0, onEtapa, onTrofeu, previa = false }) {
+// "Você está aqui" no nó atual e "Destino" no prêmio (design do João, SCRUM-88)
+export function Trilha({
+  etapas,
+  etapaAtual = 0,
+  onEtapa,
+  onTrofeu,
+  previa = false,
+  variante = "subtrilha",
+  rotulo = "Tarefa",
+  rotuloTrofeu = "Medalha: fechamento da sub-trilha",
+  textoBalao = "Começar",
+}) {
   const nome = useLayout();
+  const ehTrilha = variante === "trilha";
+  const Premio = ehTrilha ? Trofeu : Medalha;
   const L = LAYOUTS[nome];
   const nos = useMemo(() => distribuir(L.pontos, etapas.length), [L, etapas.length]);
   // o caminho passa um pouco abaixo do centro dos nós, como na ilustração
@@ -134,7 +155,7 @@ export function Trilha({ etapas, etapaAtual = 0, onEtapa, onTrofeu, previa = fal
     [nos, L, desloc]
   );
   const caminho = useMemo(() => curva(pts), [pts]);
-  // verde: o caminho já percorrido, do primeiro nó até a etapa atual (ou até o troféu)
+  // verde: o caminho já percorrido, do primeiro nó até a etapa atual (ou até o prêmio)
   const feito = useMemo(() => curva(pts, Math.min(etapaAtual, pts.length - 1)), [pts, etapaAtual]);
   const [estourou, setEstourou] = useState(false);
 
@@ -146,7 +167,7 @@ export function Trilha({ etapas, etapaAtual = 0, onEtapa, onTrofeu, previa = fal
 
   return (
     <div
-      className={`trilha trilha-${nome}${previa ? " trilha-previa" : ""}`}
+      className={`trilha trilha-${nome} trilha-nivel-${variante}${previa ? " trilha-previa" : ""}`}
       style={{ aspectRatio: `${L.w} / ${L.h}` }}
       key={nome}
       inert={previa ? "" : undefined}
@@ -186,7 +207,7 @@ export function Trilha({ etapas, etapaAtual = 0, onEtapa, onTrofeu, previa = fal
                   ) : (
                     <>
                       <span className="balao-play" />
-                      Começar
+                      {textoBalao}
                     </>
                   )}
                 </button>
@@ -195,11 +216,21 @@ export function Trilha({ etapas, etapaAtual = 0, onEtapa, onTrofeu, previa = fal
                 type="button"
                 className="etapa-botao"
                 onClick={() => onEtapa?.(etapa, estado)}
-                aria-label={`Tarefa ${i + 1} de ${etapas.length}: ${etapa.tipo}${estado === "bloqueada" ? " (bloqueada)" : estado === "atual" ? " (tarefa atual)" : " (concluída)"}`}
+                aria-label={`${rotulo} ${i + 1} de ${etapas.length}: ${etapa.tipo}${estado === "bloqueada" ? " (bloqueada)" : estado === "atual" ? ` (${rotulo.toLowerCase()} atual)` : " (concluída)"}`}
               >
                 {estado === "atual" && <span className="etapa-pulso" aria-hidden="true" />}
-                <DiscoNo id={etapa.id} Ilustracao={ilustracaoDe(etapa, i)} atual={estado === "atual"} />
+                <DiscoNo
+                  id={etapa.id}
+                  Ilustracao={ilustracaoDe(etapa, i)}
+                  atual={estado === "atual"}
+                  tom={ehTrilha ? "azul" : "verde"}
+                />
               </button>
+              {etapa.selo && (
+                <span className="etapa-selo" aria-hidden="true">
+                  {etapa.selo}
+                </span>
+              )}
               {/* dica do hover (computador): o que é a etapa antes de clicar */}
               <span className="etapa-dica" aria-hidden="true">
                 <span className="dica-tipo">
@@ -208,7 +239,7 @@ export function Trilha({ etapas, etapaAtual = 0, onEtapa, onTrofeu, previa = fal
                 {etapa.titulo && <span className="dica-titulo">{etapa.titulo}</span>}
                 <small>
                   {estado === "bloqueada" ? "Bloqueada · " : estado === "feita" ? "Concluída · " : ""}
-                  {etapa.duracao} min
+                  {etapa.meta ?? `${etapa.duracao} min`}
                 </small>
               </span>
             </li>
@@ -227,9 +258,9 @@ export function Trilha({ etapas, etapaAtual = 0, onEtapa, onTrofeu, previa = fal
       >
         <span className="trofeu-aura" aria-hidden="true" />
         {previa && <span className="trofeu-rotulo">Destino</span>}
-        <button type="button" className="trofeu-botao" onClick={clicarTrofeu} aria-label="Troféu: fechamento da sub-trilha">
+        <button type="button" className="trofeu-botao" onClick={clicarTrofeu} aria-label={rotuloTrofeu}>
           <span className="trofeu-corpo">
-            <Trofeu />
+            <Premio />
           </span>
         </button>
         {[0, 1, 2, 3, 4, 5].map((n) => (

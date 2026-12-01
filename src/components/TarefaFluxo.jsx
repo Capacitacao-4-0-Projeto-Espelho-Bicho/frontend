@@ -6,9 +6,9 @@ import { TEMPOS_DIA } from "../data/missaoDemo";
 import { medirTempo, registrarEvento } from "../services/rastreio";
 
 // Tela de tarefa (design do João, SCRUM-88; implementação SCRUM-89).
-// Abre quando a pessoa começa uma etapa da trilha. Na primeira vez mostra
-// antes duas telas de explicação: o que a missão treina e como a trilha
-// funciona. Depois vêm a etapa em si e a autoavaliação de 1 a N (como se
+// Abre quando a pessoa começa uma tarefa de uma sub-trilha (`missao` é a
+// sub-trilha). Na primeira vez mostra antes duas telas de explicação: o que a
+// sub-trilha treina e como as tarefas funcionam. Depois vêm a etapa em si e a autoavaliação de 1 a N (como se
 // saiu e quanto foi difícil), que é o feedback objetivo pedido na reunião
 // de 14/10. Ponto de partida e reflexão já são respostas, então não pedem
 // a autoavaliação extra.
@@ -72,7 +72,7 @@ export function TarefaFluxo({ missao, indice, reduzida = false, mostrarIntro, ao
   }, [aoSair]);
 
   function avancar() {
-    if (PASSOS_INTRO.includes(tela) && passos[passo + 1] === "etapa") aoIntroVista();
+    if (PASSOS_INTRO.includes(tela) && passos[passo + 1] === "tarefa") aoIntroVista();
     setPasso((p) => p + 1);
   }
 
@@ -92,9 +92,9 @@ export function TarefaFluxo({ missao, indice, reduzida = false, mostrarIntro, ao
     conteudo = (
       <div className="tarefa-grade">
         <div className="tarefa-texto">
-          <p className="tarefa-sobre">Sub-trilha: {missao.nome}</p>
+          <p className="tarefa-sobre">Trilha {missao.competencia} · sub-trilha {missao.nome}</p>
           <h1 ref={titulo} tabIndex={-1}>
-            Esta sub-trilha treina {missao.competencia.toLowerCase()}
+            Esta sub-trilha treina uma habilidade da sua trilha
           </h1>
           <p>{missao.habilidade}.</p>
           <p>
@@ -119,7 +119,7 @@ export function TarefaFluxo({ missao, indice, reduzida = false, mostrarIntro, ao
       <div className="tarefa-texto tarefa-texto-largo">
         <p className="tarefa-sobre">Como funciona</p>
         <h1 ref={titulo} tabIndex={-1}>
-          Cada tarefa é um passo na sua trilha até o troféu
+          Cada tarefa é um passo da sub-trilha até a medalha
         </h1>
         <div className="tarefa-previa">
           <Trilha etapas={missao.etapas} etapaAtual={indice} previa />
@@ -137,7 +137,7 @@ export function TarefaFluxo({ missao, indice, reduzida = false, mostrarIntro, ao
         </div>
       </div>
     );
-  } else if (tela === "etapa") {
+  } else if (tela === "tarefa") {
     const pode = etapa.escalas ? etapa.escalas.every((e) => escalas[e.id]) && tempo : etapa.acoes ? acao : true;
     conteudo = (
       <div className="tarefa-grade">
@@ -250,7 +250,7 @@ export function TarefaFluxo({ missao, indice, reduzida = false, mostrarIntro, ao
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M15 5l-7 7 7 7" />
           </svg>
-          {passo === 0 ? "Voltar à trilha" : "Voltar"}
+          {passo === 0 ? "Voltar à sub-trilha" : "Voltar"}
         </button>
         {passos.length > 1 && <Pontos total={passos.length} atual={passo} />}
       </header>
