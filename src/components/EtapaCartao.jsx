@@ -106,10 +106,13 @@ export function Opcoes({ legenda, nome, opcoes, valor, aoMudar, foco }) {
 export function EtapaCartao({ missao, indice, estado, recusas, aoComecar, aoRecusar, aoFechar }) {
   const etapa = missao.etapas[indice];
   const total = missao.etapas.length;
-  const [tela, setTela] = useState(recusas > 0 && estado === "atual" ? "reduzida" : "detalhe");
+  // As tarefas do recomendador não têm versão reduzida: a recusa troca a tarefa por outra
+  // (o motivo "tempo" traz uma mais curta, "difícil" uma mais fácil).
+  const temReduzida = Boolean(etapa.reduzida);
+  const [tela, setTela] = useState(recusas > 0 && estado === "atual" && temReduzida ? "reduzida" : "detalhe");
   const [motivo, setMotivo] = useState("");
   const [outro, setOutro] = useState("");
-  const reduzida = tela === "reduzida";
+  const reduzida = tela === "reduzida" && temReduzida;
   const duracao = reduzida ? etapa.reduzida.duracao : etapa.duracao;
 
   // ao trocar de tela dentro do cartão, o foco vai para o primeiro campo
@@ -149,7 +152,8 @@ export function EtapaCartao({ missao, indice, estado, recusas, aoComecar, aoRecu
           if (!pode) return;
           registrarEvento("etapa_recusada", { etapa: etapa.id, motivo });
           aoRecusar({ motivo, texto: outro.trim() });
-          setTela("reduzida");
+          setTela(temReduzida ? "reduzida" : "detalhe");
+          setMotivo("");
         }}
       >
         <Opcoes
@@ -184,7 +188,7 @@ export function EtapaCartao({ missao, indice, estado, recusas, aoComecar, aoRecu
 
   const bloqueada = estado === "bloqueada";
   const feita = estado === "feita";
-  const segundaRecusa = reduzida && recusas >= 1;
+  const segundaRecusa = (reduzida || !temReduzida) && recusas >= 1;
 
   return moldura(
     <>
@@ -199,11 +203,13 @@ export function EtapaCartao({ missao, indice, estado, recusas, aoComecar, aoRecu
       <p className="cartao-atividade">{reduzida ? etapa.reduzida.atividade : etapa.atividade}</p>
       <p className="cartao-evidencia">
         <span>Ao terminar</span>
-        {etapa.escalas
-          ? `Você responde ${etapa.escalas.length} escalas de 1 a ${missao.escala} e o seu tempo disponível.`
-          : etapa.acoes
-            ? "Você escolhe uma ação numa lista."
-            : `Você avalia de 1 a ${missao.escala} como se saiu e quanto foi difícil. Não precisa enviar texto nem gravação.`}
+        {etapa.questoes
+          ? `Você responde ${etapa.questoes.length} questões de múltipla escolha e diz de 1 a 5 se a tarefa foi útil. Não precisa enviar texto nem gravação.`
+          : etapa.escalas
+            ? `Você responde ${etapa.escalas.length} escalas de 1 a ${missao.escala} e o seu tempo disponível.`
+            : etapa.acoes
+              ? "Você escolhe uma ação numa lista."
+              : `Você avalia de 1 a ${missao.escala} como se saiu e quanto foi difícil. Não precisa enviar texto nem gravação.`}
       </p>
 
       {bloqueada && (

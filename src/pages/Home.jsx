@@ -9,6 +9,8 @@ import { PainelAtividades } from "../components/PainelAtividades";
 import { TEMPOS_DIA } from "../data/missaoDemo";
 import { textoNiveis } from "../data/trilhas";
 import { useTrilha } from "../hooks/useTrilha";
+import { useRecomendacao } from "../hooks/useRecomendacao";
+import { TempoAgora } from "../components/TempoAgora";
 import { registrarEvento } from "../services/rastreio";
 import { nivelamentoIndisponivel } from "../services/nivelamento";
 import { FundoHome, useTema } from "../components/FundoHome";
@@ -76,7 +78,11 @@ export default function Home() {
       navigate("/login", { replace: true });
     }, "sair");
   const tema = useTema();
-  const { trilha, nivelamento, demorando, erro, recarregar } = useTrilha();
+  const { trilha: trilhaBase, nivelamento, demorando, erro, recarregar } = useTrilha();
+  // As sub-trilhas com recomendação (competência 3) trocam o modelo de tarefas pelas
+  // tarefas que o random forest indica para o nível e o tempo da pessoa (hooks/useRecomendacao.js).
+  const rec = useRecomendacao(trilhaBase);
+  const trilha = rec.trilha;
   // Convite para o nivelamento enquanto ele não estiver concluído (a pessoa
   // escolheu "Fazer depois" ou parou no meio). Some nesta aba se a API disse
   // que a competência ainda não tem as questões cadastradas.
@@ -256,6 +262,10 @@ export default function Home() {
 
   function aoClicarEtapa(etapa, estado) {
     registrarEvento("etapa_aberta", { subtrilha: sub.id, etapa: etapa.id, estado });
+    // a tarefa foi escolhida pelo recomendador: guarda de onde veio a escolha
+    if (etapa.recomendacao && estado === "atual") {
+      registrarEvento("recomendacao", { subtrilha: sub.id, tarefa: etapa.codigo, ...etapa.recomendacao });
+    }
     setCartao({ indice: sub.etapas.indexOf(etapa), estado });
   }
 
@@ -288,6 +298,7 @@ export default function Home() {
     const { indice } = tarefa;
     const total = sub.etapas.length;
     if (tempo) setTempoDia(tempo);
+    rec.fechar(sub.id, indice, sub.etapas[indice].codigo);
     setTarefa(null);
     setVisao("trilha");
     marcarFeitas(sub.id, indice + 1);
@@ -315,21 +326,26 @@ export default function Home() {
     setCartao({ indice, estado: "atual" });
   }
 
-  function aoRecusar({ pular }) {
+  function aoRecusar({ pular, motivo }) {
     const { indice } = cartao;
+    const codigo = sub.etapas[indice].codigo; // só as tarefas do recomendador têm código
     if (pular) {
+      rec.fechar(sub.id, indice, codigo);
       setCartao(null);
       marcarFeitas(sub.id, indice + 1);
       avisar("Tarefa pulada por agora. O motivo fica registrado.");
       return;
     }
     contarRecusa(sub.id, indice);
+    // o recomendador troca a tarefa: "tempo" vai para uma faixa mais curta, "dificil" para um nível abaixo
+    rec.recusar(sub.id, indice, codigo, motivo);
   }
 
   // Reiniciar apaga o progresso da sub-trilha aberta, então o aviso oferece desfazer
   function aoRefazer({ contexto }) {
     const { id } = sub;
     const antes = { feitas: feitas[id], recusas: recusas[id] };
+    const antesRec = rec.refazer(id); // a nova rodada traz outras tarefas, se houver
     setCartao(null);
     marcarFeitas(id, 0);
     setRecusas((r) => ({ ...r, [id]: {} }));
@@ -340,6 +356,7 @@ export default function Home() {
         : "Sub-trilha reiniciada no mesmo contexto.",
       () => {
         marcarFeitas(id, antes.feitas || 0);
+        rec.restaurar(id, antesRec);
         setRecusas((r) => ({ ...r, [id]: antes.recusas || {} }));
         registrarEvento("missao_refeita_desfeita", { subtrilha: id, contexto });
         avisar("Progresso da sub-trilha restaurado.");
@@ -546,6 +563,7 @@ export default function Home() {
               {textoNiveis(sub)}. São {total} tarefas curtas, e a medalha fecha a sub-trilha.
               <span className="so-desktop"> Toque no nó ativo para ver a próxima tarefa.</span>
             </p>
+            {sub.recomendada && <TempoAgora tempo={rec.tempo} aoEscolher={rec.escolherTempo} />}
             <div className="home-progresso subtrilha-progresso" aria-label="Seu progresso na sub-trilha">
               <span className="progresso-trilho-home" aria-hidden="true">
                 <span style={{ transform: `scaleX(${Math.max(etapaAtual / total, 0.02)})` }} />

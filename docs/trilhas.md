@@ -64,6 +64,11 @@ Trilha  = 1 competência (soft skill) escolhida pela pessoa
 | Tarefas | **Front**: `data/trilhas.js` | Provisório: o back-end não tem tarefas por habilidade. Ver abaixo. |
 | Progresso | **Front**: memória da Home | Não há rota de progresso. Recarregar a página zera o progresso. |
 
+> **Exceção (competência 3, Criatividade):** as sub-trilhas das habilidades 11 a 16 não usam o modelo abaixo. O hook
+> `useRecomendacao` (chamado pela Home) troca as `etapas` por 3 tarefas que o random forest indica para o nível e o tempo da
+> pessoa, vindas de `src/data/criatividade/`. Essas etapas têm `codigo`, `questoes` (múltipla escolha) e `reduzida: null`, e a
+> sub-trilha ganha `recomendada: true`. Ver `recomendacao-tarefas.md` ("Aplicado no front").
+
 ### As tarefas de cada sub-trilha (provisório)
 
 `tarefasPara(habilidade)` em `src/data/trilhas.js` gera o mesmo modelo de 6 tarefas para
