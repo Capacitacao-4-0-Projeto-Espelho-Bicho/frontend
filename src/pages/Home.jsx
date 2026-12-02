@@ -81,8 +81,8 @@ export default function Home() {
     }, "sair");
   const tema = useTema();
   const { trilha: trilhaBase, nivelamento, demorando, erro, recarregar } = useTrilha();
-  // As sub-trilhas com recomendação (competência 3) trocam o modelo de tarefas pelas
-  // tarefas que o random forest indica para o nível e o tempo da pessoa (hooks/useRecomendacao.js).
+  // As sub-trilhas com recomendação (competência 3) trocam o modelo de tarefas pelas tarefas
+  // que o back-end escolheu e gravou para a pessoa (hooks/useRecomendacao.js).
   const rec = useRecomendacao(trilhaBase, token);
   const trilha = rec.trilha;
   // Convite para o nivelamento enquanto ele não estiver concluído (a pessoa
@@ -127,9 +127,21 @@ export default function Home() {
     setCartao(null);
   }, [token, trilhaId, trilha?.nivelOrigem]);
 
-  const engajamento = useEngajamento(token, trilhaBase, rec.restaurar, setFeitas, setSubAtual);
+  // Progresso salvo das tarefas recomendadas (tabela recomendacao): aplicado uma vez por carga,
+  // depois do reinício acima. Até lá a tela espera, para a URL e a retomada verem o progresso certo.
+  const { inicial } = rec;
+  const [inicialAplicado, setInicialAplicado] = useState(null);
+  useEffect(() => {
+    if (!inicial) return;
+    setFeitas(inicial.feitas);
+    setSubAtual(inicial.subAtual);
+    setInicialAplicado(inicial);
+  }, [inicial]);
+
+  const engajamento = useEngajamento(token, trilhaBase, setFeitas, setSubAtual);
+  const carregandoProgresso = engajamento.carregando || rec.carregando || Boolean(inicial && inicialAplicado !== inicial);
   useTempoTrilha(
-    engajamento.habilitado && !engajamento.carregando && visao === "trilha",
+    engajamento.habilitado && !carregandoProgresso && visao === "trilha",
     engajamento.registrar,
   );
   const subtrilhas = trilha?.subtrilhas ?? [];
@@ -159,7 +171,7 @@ export default function Home() {
   const sub = subAberta != null ? subtrilhas[subAberta] : null;
 
   const exibirRetomada = Boolean(chaveRetomada && chaveRetomada !== retomadaDispensada
-    && !engajamento.carregando && visao === "trilha" && sub == null && !tarefa);
+    && !carregandoProgresso && visao === "trilha" && sub == null && !tarefa);
   useEffect(() => {
     if (!exibirRetomada || mostrada.current === chaveRetomada) return;
     mostrada.current = chaveRetomada;
@@ -168,10 +180,16 @@ export default function Home() {
 
   // Valida a URL após consultar quais sub-trilhas estão liberadas.
   useEffect(() => {
-    if (!engajamento.carregando && trilha && idNaUrl != null && subAberta == null) {
+    if (!carregandoProgresso && trilha && idNaUrl != null && subAberta == null) {
       setParams({}, { replace: true });
     }
-  }, [engajamento.carregando, trilha, idNaUrl, subAberta, setParams]);
+  }, [carregandoProgresso, trilha, idNaUrl, subAberta, setParams]);
+
+  // sub-trilha aberta agora, para uma resposta da API não reabrir um cartão em outra
+  const subAbertaId = useRef(null);
+  useEffect(() => {
+    subAbertaId.current = sub?.id ?? null;
+  });
 
   // Troca de nível (botões, menu ou "voltar" do navegador): topo da página e
   // foco no título. Ao sair da sub-trilha, fecha o que era dela.
@@ -318,7 +336,7 @@ export default function Home() {
   }
 
   function escolherTempoDisponivel(faixa) {
-    rec.escolherTempo(faixa);
+    rec.escolherTempo(faixa).catch((e) => avisar(`As tarefas não foram ajustadas ao novo tempo. ${e.message}`));
     engajamento.registrar("tempo_disponivel_selecionado", {
       subtrilha_ref: String(sub.id),
       faixa,
@@ -347,11 +365,22 @@ export default function Home() {
   }
 
   // fim da tela de tarefa: a tarefa conta como concluída e a sub-trilha avança
-  function aoConcluir({ tempo }) {
+  // Tarefa recomendada: a conclusão (com respostas e utilidade) é gravada no back-end. A tela
+  // avança já; se a API recusar, volta. Se falhar por sessão ou rede, fica na fila de envio.
+  function aoConcluir(dados) {
+    const { tempo } = dados;
     const { indice } = tarefa;
+    const { id } = sub;
     const total = sub.etapas.length;
     if (tempo) setTempoDia(tempo);
-    rec.fechar(sub.id, indice, sub.etapas[indice].codigo);
+    rec.concluir(sub.etapas[indice], dados).catch((e) => {
+      if (e.guardada) {
+        avisar("Suas respostas ficaram guardadas neste navegador e serão enviadas quando você abrir a trilha de novo.");
+        return;
+      }
+      marcarFeitas(id, indice);
+      avisar(`A conclusão não foi salva. ${e.message}`);
+    });
     setTarefa(null);
     setVisao("trilha");
     marcarFeitas(sub.id, indice + 1);
@@ -381,11 +410,15 @@ export default function Home() {
     setCartao({ indice, estado: "atual" });
   }
 
-  function aoRecusar({ pular, motivo }) {
+  function aoRecusar({ pular, motivo, texto }) {
     const { indice } = cartao;
-    const codigo = sub.etapas[indice].codigo; // só as tarefas do recomendador têm código
+    const { id } = sub;
+    const etapa = sub.etapas[indice];
     if (pular) {
-      rec.fechar(sub.id, indice, codigo);
+      rec.pular(etapa).catch((e) => {
+        marcarFeitas(id, indice);
+        avisar(`Não foi possível pular a tarefa. ${e.message}`);
+      });
       setCartao(null);
       marcarFeitas(sub.id, indice + 1);
       engajamento.salvar("etapa_pulada", referenciaEtapa(sub, indice));
@@ -393,17 +426,30 @@ export default function Home() {
       return;
     }
     contarRecusa(sub.id, indice);
-    // o recomendador troca a tarefa: "tempo" vai para uma faixa mais curta, "dificil" para um nível abaixo
-    rec.recusar(sub.id, indice, codigo, motivo);
     engajamento.registrar("etapa_recusada", { ...referenciaEtapa(sub, indice), motivo });
+    if (!etapa.recomendacaoId) return;
+    // o back-end troca a tarefa da vaga ("tempo": faixa mais curta; "dificil": um nível abaixo).
+    // O cartão fecha enquanto isso e reabre com a tarefa nova.
+    setCartao(null);
+    rec.recusar(etapa, motivo, texto)
+      .then(() => subAbertaId.current === id && setCartao({ indice, estado: "atual" }))
+      .catch((e) => avisar(`Não foi possível trocar a tarefa. ${e.message}`));
   }
 
-  // Reiniciar apaga o progresso da sub-trilha aberta, então o aviso oferece desfazer
-  function aoRefazer({ contexto }) {
-    const { id } = sub;
+  // Reiniciar apaga o progresso da sub-trilha aberta, então o aviso oferece desfazer. Nas
+  // recomendadas, o back-end abre uma nova rodada (outras tarefas, se houver) e o "Desfazer"
+  // volta à anterior enquanto nenhuma tarefa nova tiver sido decidida.
+  async function aoRefazer({ contexto }) {
+    const daVez = sub;
+    const { id } = daVez;
     const antes = { feitas: feitas[id], recusas: recusas[id] };
-    const antesRec = rec.refazer(id); // a nova rodada traz outras tarefas, se houver
     setCartao(null);
+    try {
+      await rec.refazer(daVez);
+    } catch (e) {
+      avisar(`Não foi possível reiniciar a sub-trilha. ${e.message}`);
+      return;
+    }
     marcarFeitas(id, 0);
     setRecusas((r) => ({ ...r, [id]: {} }));
     const reinicioId = engajamento.salvar("subtrilha_reiniciada", { subtrilha_ref: String(id) });
@@ -412,9 +458,14 @@ export default function Home() {
       contexto === "outro"
         ? "Sub-trilha reiniciada. Desta vez, escolha outra situação do seu dia para praticar."
         : "Sub-trilha reiniciada no mesmo contexto.",
-      () => {
+      async () => {
+        try {
+          await rec.desfazer(daVez);
+        } catch (e) {
+          avisar(`Não foi possível desfazer. ${e.message}`);
+          return;
+        }
         marcarFeitas(id, antes.feitas || 0);
-        rec.restaurar(id, antesRec);
         setRecusas((r) => ({ ...r, [id]: antes.recusas || {} }));
         if (reinicioId) {
           engajamento.salvar("reinicio_desfeito", { subtrilha_ref: String(id), reinicio_id: reinicioId });
@@ -464,7 +515,8 @@ export default function Home() {
         indice: k,
       },
     ];
-    if (recusas[atual.id]?.[k]) {
+    // as tarefas recomendadas não têm versão menor: a recusa troca a tarefa
+    if (recusas[atual.id]?.[k] && etapa.reduzida) {
       lista.push({
         id: "reduzida",
         texto: `Sem tempo hoje? A versão menor desta tarefa leva ${etapa.reduzida.duracao} minutos.`,
@@ -701,7 +753,7 @@ export default function Home() {
     );
   } else if (!trilha) {
     principal = carregamento;
-  } else if (engajamento.carregando) {
+  } else if (carregandoProgresso) {
     principal = <p role="status">Carregando seu progresso…</p>;
   } else if (visao === "atividades") {
     principal = (
@@ -824,6 +876,11 @@ export default function Home() {
 
       <main className="home-conteudo" id="conteudo" tabIndex={-1}>
         {engajamento.erro && <p role="status" className="home-nota">{engajamento.erro}</p>}
+        {rec.erro && rec.erro.status !== 404 && (
+          <p role="status" className="home-nota">
+            Não foi possível carregar as tarefas recomendadas para você. A trilha mostra as tarefas-modelo.
+          </p>
+        )}
         {principal}
 
         <footer className="home-rodape">© 2026 Capacitação 4.0</footer>

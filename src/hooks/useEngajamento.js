@@ -8,7 +8,9 @@ import {
   salvarAcaoProgresso,
 } from "../services/engajamento";
 
-export function useEngajamento(token, trilha, restaurar, setFeitas, setSubAtual) {
+// As tarefas das sub-trilhas recomendadas e o progresso delas vêm da tabela recomendacao
+// (hooks/useRecomendacao.js); aqui só se lê o número de etapas feitas e as sub-trilhas fechadas.
+export function useEngajamento(token, trilha, setFeitas, setSubAtual) {
   const competenciaId = trilha?.id;
   const nivelOrigem = trilha?.nivelOrigem;
   const habilitado = Boolean(engajamentoHabilitado && token && trilha);
@@ -30,7 +32,6 @@ export function useEngajamento(token, trilha, restaurar, setFeitas, setSubAtual)
         const quantidade = estado.etapas_processadas;
         if (!Number.isSafeInteger(quantidade) || quantidade < 0) break;
         feitas[sub.id] = quantidade;
-        restaurar(sub.id, { fechadas: estado.codigos_fechados ?? [] });
         if (!estado.fechada) break;
         subAtual++;
       }
@@ -41,7 +42,7 @@ export function useEngajamento(token, trilha, restaurar, setFeitas, setSubAtual)
       if (ativa && getToken() === token) setLeitura({ escopo, erro });
     });
     return () => { ativa = false; };
-  }, [escopo, token, trilha, competenciaId, nivelOrigem, restaurar, setFeitas, setSubAtual]);
+  }, [escopo, token, trilha, competenciaId, nivelOrigem, setFeitas, setSubAtual]);
 
   const salvar = useCallback((nome, dados) => {
     if (!escopo || getToken() !== token) return null;

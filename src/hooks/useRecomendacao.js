@@ -1,130 +1,154 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { montarEtapas, temRecomendacao, TEMPO_PADRAO } from "../services/recomendador";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  aplicarRecomendacoes,
+  buscarRecomendacoes,
+  concluirRecomendacao,
+  decidirRecomendacao,
+  desfazerRefazer,
+  enviarPendentes,
+  indexarPorHabilidade,
+  paraResultado,
+  progressoSalvo,
+  refazerRecomendacoes,
+} from "../services/recomendador";
 import { registrarEvento } from "../services/rastreio";
 
-// Troca as tarefas-modelo das sub-trilhas que têm recomendação (hoje as habilidades 11 a 16,
-// da competência 3) pelas tarefas que o recomendador escolhe para o nível e o tempo da pessoa.
-// As outras sub-trilhas passam sem mudança. Recebe a trilha de useTrilha e devolve uma trilha
-// do mesmo formato, mais as ações que a Home chama quando a pessoa conclui, recusa ou refaz.
+// Troca as tarefas-modelo das sub-trilhas que têm recomendação (hoje as da competência 3) pelas
+// que o back-end escolheu e gravou para a pessoa. As outras sub-trilhas passam sem mudança.
 //
-// O estado fica na memória, como o progresso da Home. Só o tempo escolhido é lembrado entre
-// visitas (localStorage, só uma conveniência: sem ele o app volta a perguntar).
+// Nada fica só no navegador: as tarefas, o que foi concluído, pulado ou recusado, as rodadas de
+// "refazer" e o tempo escolhido estão no banco. Cada ação devolve a sub-trilha atualizada pela
+// API, que substitui a que está na tela. Se a API não responder (ou ainda não tiver a rota), a
+// trilha fica com as tarefas-modelo. A única coisa guardada no navegador é a fila de conclusões
+// que falharam por sessão vencida ou rede (services/recomendador.js), reenviada na próxima busca.
 
-const CHAVE_TEMPO = "tempo-disponivel";
-
-function lerTempo() {
-  try {
-    const n = Number(localStorage.getItem(CHAVE_TEMPO));
-    return [1, 2, 3].includes(n) ? n : null;
-  } catch {
-    return null;
-  }
-}
-
-function gravarTempo(n) {
-  try {
-    localStorage.setItem(CHAVE_TEMPO, String(n));
-  } catch {
-    // sem armazenamento: o app só pergunta de novo na próxima visita
-  }
-}
-
-// Só no desenvolvimento: ?nivel=1..4 na URL de abertura força o nível da pessoa, para testar os
-// quatro níveis sem depender do nivelamento (que a competência ainda pode não ter no back-end).
+// Só no desenvolvimento: ?nivel=1..4 na URL de abertura força o nível da pessoa. O back-end só
+// aceita com FLASK_DEBUG=true. Vai em todas as chamadas: sem ele a API voltaria ao nível real e
+// trocaria as tarefas abertas.
 function nivelDeTeste() {
   if (!import.meta.env.DEV) return null;
   const n = Number(new URLSearchParams(window.location.search).get("nivel"));
   return [1, 2, 3, 4].includes(n) ? n : null;
 }
 
+const VAZIO = {};
+
 export function useRecomendacao(trilha, token) {
-  const [tempo, setTempo] = useState(lerTempo);
   const [nivelTeste] = useState(nivelDeTeste);
-  const [fechadas, setFechadas] = useState({}); // id da sub-trilha -> códigos das tarefas fechadas, na ordem
-  const [vistas, setVistas] = useState({}); // id da sub-trilha -> códigos de rodadas anteriores
-  const [ajustes, setAjustes] = useState({}); // id -> { indice -> { excluidos, dTempo, dNivel } }
+  const extra = useMemo(() => (nivelTeste ? { nivel: nivelTeste } : {}), [nivelTeste]);
+  // `trilha` e `token` dizem a que carga o resto pertence
+  const [dados, setDados] = useState({ trilha: null, token: null, porId: VAZIO, tempo: null, inicial: null, erro: null });
+  const carga = useRef(0); // a carga da trilha atual; uma troca de trilha ou de conta descarta a anterior
+  const versao = useRef(0); // uma ação descarta a busca de "trocar o tempo" que ainda estiver em andamento
 
-  const trilhaId = trilha?.id;
   useEffect(() => {
-    setFechadas({});
-    setVistas({});
-    setAjustes({});
-  }, [token, trilhaId, trilha?.nivelOrigem]);
-
-  const nivel = nivelTeste ?? trilha?.nivelOrigem ?? 1;
-
-  const recomendada = useMemo(() => {
-    if (!trilha) return trilha;
-    const subtrilhas = trilha.subtrilhas.map((s) => {
-      if (!temRecomendacao(s.id)) return s;
-      const etapas = montarEtapas({
-        habilidadeId: s.id,
-        nivel,
-        tempo: tempo ?? TEMPO_PADRAO,
-        fechadas: fechadas[s.id] ?? [],
-        vistas: vistas[s.id] ?? [],
-        ajustes: ajustes[s.id] ?? {},
+    if (!trilha || !token) return undefined;
+    const minha = ++carga.current;
+    let ativa = true;
+    const vale = () => ativa && minha === carga.current;
+    (async () => {
+      await enviarPendentes(extra); // antes da busca, para a tarefa feita já contar
+      return buscarRecomendacoes(trilha.id, extra);
+    })()
+      .then((r) => {
+        if (!vale()) return;
+        const porId = indexarPorHabilidade(r?.habilidades);
+        setDados({ trilha, token, porId, tempo: r?.tempo ?? null, inicial: progressoSalvo(trilha, porId), erro: null });
+      })
+      .catch((erro) => {
+        if (!vale()) return;
+        registrarEvento("recomendacao_indisponivel", { status: erro.status ?? 0 });
+        setDados({ trilha, token, porId: VAZIO, tempo: null, inicial: null, erro });
       });
-      if (!etapas.length) return s; // sem candidatas: fica o modelo de tarefas
-      const minutos = etapas.reduce((soma, e) => soma + e.duracao, 0);
-      return { ...s, etapas, recomendada: true, duracaoTotal: `cerca de ${minutos} minutos` };
-    });
-    return { ...trilha, subtrilhas };
-  }, [trilha, nivel, tempo, fechadas, vistas, ajustes]);
+    return () => {
+      ativa = false;
+    };
+  }, [trilha, token, extra]);
 
-  const escolherTempo = useCallback((faixa) => {
-    setTempo(faixa);
-    gravarTempo(faixa);
-    registrarEvento("tempo_escolhido", { tempo: faixa });
-  }, []);
-
-  // a tarefa da vaga `indice` foi concluída ou pulada: passa a ser fixa
-  const fechar = useCallback((subId, indice, codigo) => {
-    if (!codigo) return;
-    setFechadas((f) => ({ ...f, [subId]: [...(f[subId] ?? []).slice(0, indice), codigo] }));
-  }, []);
-
-  // recusa da tarefa `codigo`: a vaga ganha outra tarefa. "tempo" pede uma faixa mais curta,
-  // "dificil" um nível abaixo; os outros motivos só tiram esta tarefa da vaga.
-  const recusar = useCallback((subId, indice, codigo, motivo) => {
-    if (!codigo) return;
-    setAjustes((a) => {
-      const daSub = a[subId] ?? {};
-      const v = daSub[indice] ?? { excluidos: [], dTempo: 0, dNivel: 0 };
-      return {
-        ...a,
-        [subId]: {
-          ...daSub,
-          [indice]: {
-            excluidos: [...v.excluidos, codigo],
-            dTempo: v.dTempo + (motivo === "tempo" ? -1 : 0),
-            dNivel: v.dNivel + (motivo === "dificil" ? -1 : 0),
-          },
-        },
-      };
-    });
-  }, []);
-
-  // refazer a sub-trilha: as tarefas desta rodada ficam como "vistas" e as novas são outras
-  // (a não ser que faltem tarefas). Devolve o estado anterior para o "Desfazer".
-  const refazer = useCallback(
-    (subId) => {
-      const antes = { fechadas: fechadas[subId], vistas: vistas[subId], ajustes: ajustes[subId] };
-      const recusadas = Object.values(antes.ajustes ?? {}).flatMap((v) => v.excluidos);
-      setVistas((v) => ({ ...v, [subId]: [...(v[subId] ?? []), ...(antes.fechadas ?? []), ...recusadas] }));
-      setFechadas((f) => ({ ...f, [subId]: [] }));
-      setAjustes((a) => ({ ...a, [subId]: {} }));
-      return antes;
-    },
-    [fechadas, vistas, ajustes]
+  const pronta = Boolean(trilha) && dados.trilha === trilha && dados.token === token;
+  const recomendada = useMemo(
+    () => (pronta ? aplicarRecomendacoes(trilha, dados.porId) : trilha),
+    [trilha, pronta, dados.porId]
   );
 
-  const restaurar = useCallback((subId, antes) => {
-    if (!antes) return;
-    setVistas((v) => ({ ...v, [subId]: antes.vistas ?? [] }));
-    setFechadas((f) => ({ ...f, [subId]: antes.fechadas ?? [] }));
-    setAjustes((a) => ({ ...a, [subId]: antes.ajustes ?? {} }));
+  // resposta de uma ação: é mais nova que qualquer busca em andamento
+  const atualizar = useCallback((sub) => {
+    versao.current += 1;
+    if (sub?.habilidade_id) setDados((d) => ({ ...d, porId: { ...d.porId, [sub.habilidade_id]: sub } }));
+    return sub;
   }, []);
 
-  return { trilha: recomendada, tempo, escolherTempo, fechar, recusar, refazer, restaurar };
+  // A pessoa trocou a faixa: o back-end grava no perfil e ajusta as tarefas ainda não feitas.
+  // Recalcula só as tarefas: o progresso na tela (medalhas confirmadas) continua o mesmo.
+  const escolherTempo = useCallback(
+    async (faixa) => {
+      if (!trilha) return;
+      const anterior = dados.tempo;
+      const minha = ++versao.current;
+      setDados((d) => ({ ...d, tempo: faixa }));
+      registrarEvento("tempo_escolhido", { tempo: faixa });
+      try {
+        const r = await buscarRecomendacoes(trilha.id, { ...extra, tempo: faixa });
+        if (minha !== versao.current) return;
+        setDados((d) => ({ ...d, porId: indexarPorHabilidade(r?.habilidades), tempo: r?.tempo ?? faixa }));
+      } catch (erro) {
+        if (minha === versao.current) setDados((d) => ({ ...d, tempo: anterior }));
+        throw erro;
+      }
+    },
+    [trilha, extra, dados.tempo]
+  );
+
+  // conclusão: respostas, utilidade e duração vão juntas, para não haver conclusão sem resultado
+  const concluir = useCallback(
+    async (etapa, resultado) => {
+      if (!etapa?.recomendacaoId) return null;
+      return atualizar(await concluirRecomendacao(etapa.recomendacaoId, paraResultado(etapa, resultado), extra));
+    },
+    [atualizar, extra]
+  );
+
+  const pular = useCallback(
+    async (etapa) => {
+      if (!etapa?.recomendacaoId) return null;
+      return atualizar(await decidirRecomendacao(etapa.recomendacaoId, { status: "pulada" }, extra));
+    },
+    [atualizar, extra]
+  );
+
+  // a vaga ganha outra tarefa: "tempo" pede uma faixa mais curta, "dificil" um nível abaixo
+  const recusar = useCallback(
+    async (etapa, motivo, texto) => {
+      if (!etapa?.recomendacaoId) return null;
+      const completo = (motivo === "outro" && texto ? `outro: ${texto}` : motivo).slice(0, 500);
+      return atualizar(await decidirRecomendacao(etapa.recomendacaoId, { status: "recusada", motivo: completo }, extra));
+    },
+    [atualizar, extra]
+  );
+
+  // nova rodada com outras tarefas (se houver); "desfazer" volta à rodada anterior enquanto a
+  // nova não tiver nenhuma tarefa decidida
+  const refazer = useCallback(
+    async (sub) => (sub?.recomendada ? atualizar(await refazerRecomendacoes(sub.id, extra)) : null),
+    [atualizar, extra]
+  );
+
+  const desfazer = useCallback(
+    async (sub) => (sub?.recomendada ? atualizar(await desfazerRefazer(sub.id, extra)) : null),
+    [atualizar, extra]
+  );
+
+  return {
+    trilha: recomendada,
+    carregando: Boolean(trilha && token) && !pronta,
+    erro: pronta ? dados.erro : null,
+    inicial: pronta ? dados.inicial : null,
+    tempo: pronta ? dados.tempo : null,
+    escolherTempo,
+    concluir,
+    pular,
+    recusar,
+    refazer,
+    desfazer,
+  };
 }

@@ -1,128 +1,212 @@
-// Testes do recomendador de tarefas (src/services/recomendador.js).
+// Testes do cliente do recomendador (src/services/recomendador.js): conversões da resposta da API
+// para as etapas da Home e a fila de conclusões que falharam.
 // Rodar com:  node --test tests/recomendador.test.mjs
-// Carrega o módulo pelo Vite (ssrLoadModule) para os imports de JSON funcionarem como no app.
+// Carrega o módulo pelo Vite (ssrLoadModule) para os imports funcionarem como no app.
 import assert from "node:assert/strict";
-import { after, before, describe, test } from "node:test";
+import { after, before, beforeEach, describe, test } from "node:test";
 import { createServer } from "vite";
 
-const HABILIDADES = [11, 12, 13, 14, 15, 16];
 let servidor;
 let r;
-let tarefas;
+let api;
+
+// localStorage mínimo (o Node não tem)
+const memoria = new Map();
+globalThis.localStorage = {
+  getItem: (k) => (memoria.has(k) ? memoria.get(k) : null),
+  setItem: (k, v) => memoria.set(k, String(v)),
+  removeItem: (k) => memoria.delete(k),
+};
 
 before(async () => {
   servidor = await createServer({ server: { middlewareMode: true }, appType: "custom", logLevel: "silent" });
   r = await servidor.ssrLoadModule("/src/services/recomendador.js");
-  tarefas = (await servidor.ssrLoadModule("/src/data/criatividade/tarefas.json")).default.tarefas;
+  api = await servidor.ssrLoadModule("/src/services/api.js");
 });
 after(() => servidor?.close());
 
-describe("catálogo", () => {
-  test("as habilidades 11 a 16 têm recomendação; as outras não", () => {
-    for (const h of HABILIDADES) assert.equal(r.temRecomendacao(h), true);
-    for (const h of [1, 10, 17, 20, "provisoria-1", undefined]) assert.equal(r.temRecomendacao(h), false);
+// Uma tarefa como app/services/recomendador.py (serializar) devolve
+function tarefaApi(id, codigo, status = "gerada", extra = {}) {
+  return {
+    id,
+    ordem: id,
+    status,
+    regra: "rf_tarefas_v1",
+    nota: 0.9,
+    nivel: 1,
+    tempo: 2,
+    ajustada: null,
+    tarefa: {
+      atividade_id: 100 + id,
+      codigo,
+      nivel: 1,
+      tempo: 2,
+      duracao_min: 25,
+      tipo: "Cenário situacional",
+      titulo: `Tarefa ${codigo}`,
+      objetivo: "Objetivo.",
+      instrucao: "Instrução.",
+      questoes: [1, 2, 3].map((ordem) => ({
+        ordem,
+        enunciado: `Questão ${ordem}`,
+        alternativas: ["A", "B", "C", "D"].map((letra, i) => ({ ordem: i + 1, letra, texto: `Opção ${letra}` })),
+      })),
+    },
+    ...extra,
+  };
+}
+
+const sub = (habilidadeId, tarefas) => ({ habilidade_id: habilidadeId, nivel: 1, tempo: 2, rodada: 1, tarefas });
+
+function trilhaModelo(ids) {
+  return {
+    id: 3,
+    nivelOrigem: 1,
+    subtrilhas: ids.map((id) => ({
+      id,
+      nome: `Sub ${id}`,
+      etapas: [{ id: `modelo-${id}`, tipo: "Partida", duracao: 5, reduzida: { duracao: 2 } }],
+      duracaoTotal: "cerca de 5 minutos",
+    })),
+  };
+}
+
+describe("conversões", () => {
+  test("paraEtapa leva o id da recomendação e nunca os pontos", () => {
+    const e = r.paraEtapa(tarefaApi(7, "CRI-H1-T01", "gerada", { ajustada: "Escolhemos outra tarefa para você." }));
+    assert.equal(e.id, "CRI-H1-T01");
+    assert.equal(e.recomendacaoId, 7);
+    assert.equal(e.duracao, 25);
+    assert.equal(e.reduzida, null);
+    assert.equal(e.questoes.length, 3);
+    assert.equal(e.atividade, "Objetivo. Instrução.");
+    assert.equal(e.ajustada, "Escolhemos outra tarefa para você.");
+    assert.deepEqual(e.recomendacao, { id: 7, regra: "rf_tarefas_v1", nota: 0.9, nivel: 1, tempo: 2 });
+    assert.equal(r.paraEtapa(tarefaApi(8, "X")).ajustada, undefined);
+    assert.doesNotMatch(JSON.stringify(e), /pontos|pontuacao/);
   });
 
-  test("60 tarefas, 10 por habilidade, 3 ou 4 questões de 4 alternativas, sem pontuação no bundle", () => {
-    const lista = Object.values(tarefas);
-    assert.equal(lista.length, 60);
-    for (const h of HABILIDADES) assert.equal(lista.filter((t) => t.habilidadeId === h).length, 10);
-    for (const t of lista) {
-      assert.ok(t.questoes.length === 3 || t.questoes.length === 4, t.codigo);
-      for (const q of t.questoes) {
-        assert.equal(q.alternativas.length, 4);
-        for (const a of q.alternativas) assert.equal("pontuacao" in a || "pontos" in a, false);
-      }
-    }
+  test("aplicarRecomendacoes troca só as sub-trilhas com tarefas", () => {
+    const trilha = trilhaModelo([11, 12, 13]);
+    const porId = r.indexarPorHabilidade([
+      sub(11, [tarefaApi(1, "A"), tarefaApi(2, "B"), tarefaApi(3, "C")]),
+      sub(12, []),
+    ]);
+    const nova = r.aplicarRecomendacoes(trilha, porId);
+    assert.equal(nova.subtrilhas[0].recomendada, true);
+    assert.deepEqual(nova.subtrilhas[0].etapas.map((e) => e.codigo), ["A", "B", "C"]);
+    assert.equal(nova.subtrilhas[0].duracaoTotal, "cerca de 75 minutos");
+    assert.equal(nova.subtrilhas[1], trilha.subtrilhas[1]); // sem tarefas: fica o modelo
+    assert.equal(nova.subtrilhas[2], trilha.subtrilhas[2]);
+    assert.equal(r.aplicarRecomendacoes(null, porId), null);
+  });
+
+  test("progressoSalvo conta as tarefas fechadas do início e acha a sub-trilha aberta", () => {
+    const trilha = trilhaModelo([11, 12, 13]);
+    const porId = r.indexarPorHabilidade([
+      sub(11, [tarefaApi(1, "A", "concluida"), tarefaApi(2, "B", "pulada"), tarefaApi(3, "C", "concluida")]),
+      sub(12, [tarefaApi(4, "D", "concluida"), tarefaApi(5, "E"), tarefaApi(6, "F", "concluida")]),
+      sub(13, [tarefaApi(7, "G"), tarefaApi(8, "H"), tarefaApi(9, "I")]),
+    ]);
+    // a 3ª tarefa da 12 está concluída, mas a 2ª ainda não: conta só até a primeira aberta
+    assert.deepEqual(r.progressoSalvo(trilha, porId), { feitas: { 11: 3, 12: 1, 13: 0 }, subAtual: 1 });
+  });
+
+  test("progressoSalvo: tudo feito fecha a trilha; sem recomendação não há progresso", () => {
+    const trilha = trilhaModelo([11]);
+    const feito = r.indexarPorHabilidade([sub(11, [tarefaApi(1, "A", "concluida")])]);
+    assert.deepEqual(r.progressoSalvo(trilha, feito), { feitas: { 11: 1 }, subAtual: 1 });
+    assert.equal(r.progressoSalvo(trilha, {}), null);
+  });
+
+  test("paraResultado manda as ordens da questão e da alternativa", () => {
+    const etapa = r.paraEtapa(tarefaApi(1, "A"));
+    const res = r.paraResultado(etapa, { respostas: { 1: "B", 2: "D", 3: "A" }, utilidade: 4, duracaoSeg: 61.6 });
+    assert.deepEqual(res, {
+      respostas: [
+        { questao: 1, alternativa: 2 },
+        { questao: 2, alternativa: 4 },
+        { questao: 3, alternativa: 1 },
+      ],
+      utilidade: 4,
+      duracao_seg: 62,
+    });
+    assert.equal(r.paraResultado(etapa, { respostas: {}, utilidade: 5 }).duracao_seg, 0);
+  });
+
+  test("as faixas de tempo usam os rótulos do cadastro", () => {
+    assert.deepEqual(r.TEMPOS.map((t) => t.id), [1, 2, 3]);
+    assert.deepEqual(r.TEMPOS.map((t) => t.curto), ["até 15 min", "15 a 45 min", "mais de 45 min"]);
+    assert.equal(r.TEMPO_PADRAO, 2);
   });
 });
 
-describe("ranking do modelo", () => {
-  test("cada situação lista as 10 tarefas da habilidade, da maior para a menor nota", () => {
-    for (const h of HABILIDADES) {
-      for (let nivel = 1; nivel <= 4; nivel += 1) {
-        for (let tempo = 1; tempo <= 3; tempo += 1) {
-          const lista = r.ranquear({ habilidadeId: h, nivel, tempo });
-          assert.equal(lista.length, 10, `${h}|${nivel}|${tempo}`);
-          assert.equal(new Set(lista.map(([c]) => c)).size, 10);
-          for (const [codigo] of lista) assert.equal(tarefas[codigo].habilidadeId, h);
-          for (let i = 1; i < lista.length; i += 1) assert.ok(lista[i - 1][1] >= lista[i][1]);
-        }
-      }
-    }
+describe("fila de conclusões", () => {
+  // token com sub=42 (o payload é o que conta; a assinatura não é conferida no navegador)
+  const payload = Buffer.from(JSON.stringify({ sub: "42" })).toString("base64url");
+  const TOKEN = `x.${payload}.y`;
+  const CHAVE = "conclusoes-pendentes:42";
+  let chamadas;
+  let respostas;
+
+  beforeEach(() => {
+    memoria.clear();
+    api.setToken(TOKEN);
+    chamadas = [];
+    respostas = [];
+    globalThis.window = { dispatchEvent: () => {} };
+    globalThis.Event = class {};
+    globalThis.fetch = async (url, opcoes) => {
+      chamadas.push({ url, metodo: opcoes.method, corpo: JSON.parse(opcoes.body ?? "null") });
+      const proxima = respostas.shift() ?? { status: 200, corpo: { habilidade_id: 11, tarefas: [] } };
+      if (proxima.rede) throw new TypeError("rede");
+      return { ok: proxima.status < 400, status: proxima.status, json: async () => proxima.corpo };
+    };
   });
 
-  test("a 1ª escolha é do nível da pessoa em pelo menos 90% das 72 situações e sempre cabe no tempo", () => {
-    let nivelCerto = 0;
-    for (const h of HABILIDADES) {
-      for (let nivel = 1; nivel <= 4; nivel += 1) {
-        for (let tempo = 1; tempo <= 3; tempo += 1) {
-          const t = r.recomendar({ habilidadeId: h, nivel, tempo });
-          if (t.nivel === nivel) nivelCerto += 1;
-          assert.ok(t.tempo <= tempo, `${h}|${nivel}|${tempo} -> ${t.codigo} não cabe no tempo`);
-        }
-      }
-    }
-    assert.ok(nivelCerto / 72 >= 0.9, `só ${nivelCerto}/72 no nível da pessoa`);
+  const resultado = { respostas: [{ questao: 1, alternativa: 1 }], utilidade: 4, duracao_seg: 10 };
+
+  test("conclusão aceita não fica guardada", async () => {
+    const s = await r.concluirRecomendacao(5, resultado, {});
+    assert.equal(s.habilidade_id, 11);
+    assert.equal(chamadas[0].url, "/api/usuarios/me/recomendacoes/5");
+    assert.equal(chamadas[0].metodo, "PATCH");
+    assert.deepEqual(chamadas[0].corpo, { status: "concluida", ...resultado });
+    assert.equal(memoria.has(CHAVE), false);
   });
 
-  test("habilidade desconhecida não devolve nada; nível e tempo fora da faixa são limitados", () => {
-    assert.deepEqual(r.ranquear({ habilidadeId: 20, nivel: 1, tempo: 1 }), []);
-    assert.equal(r.recomendar({ habilidadeId: 20, nivel: 1, tempo: 1 }), null);
-    assert.deepEqual(r.montarEtapas({ habilidadeId: 20, nivel: 1, tempo: 1 }), []);
-    assert.deepEqual(
-      r.ranquear({ habilidadeId: 11, nivel: 9, tempo: 0 }),
-      r.ranquear({ habilidadeId: 11, nivel: 4, tempo: 1 })
-    );
-  });
-});
-
-describe("montarEtapas", () => {
-  const base = { habilidadeId: 11, nivel: 2, tempo: 2 };
-
-  test("devolve 3 tarefas diferentes da habilidade, com o formato de etapa da Home", () => {
-    const etapas = r.montarEtapas(base);
-    assert.equal(etapas.length, r.QUANTIDADE);
-    assert.equal(new Set(etapas.map((e) => e.codigo)).size, 3);
-    for (const e of etapas) {
-      assert.equal(e.id, e.codigo);
-      assert.equal(e.reduzida, null);
-      assert.ok(e.duracao > 0 && e.titulo && e.tipo && e.atividade && e.questoes.length >= 3);
-    }
-    assert.equal(etapas[0].recomendacao.regra, "rf_tarefas_v1");
-    assert.equal(etapas[0].codigo, r.recomendar(base).codigo);
+  test("falha de rede guarda a conclusão e a próxima busca reenvia", async () => {
+    respostas.push({ rede: true });
+    await assert.rejects(r.concluirRecomendacao(5, resultado, {}), (e) => e.guardada === true);
+    assert.deepEqual(Object.keys(JSON.parse(memoria.get(CHAVE))), ["5"]);
+    await r.enviarPendentes({});
+    assert.equal(chamadas.at(-1).url, "/api/usuarios/me/recomendacoes/5");
+    assert.equal(memoria.has(CHAVE), false);
   });
 
-  test("tarefas fechadas ficam onde estão, mesmo se o tempo mudar", () => {
-    const [a] = r.montarEtapas(base);
-    const depois = r.montarEtapas({ ...base, tempo: 1, fechadas: [a.codigo] });
-    assert.equal(depois[0].codigo, a.codigo);
-    assert.equal(depois.length, 3);
-    assert.equal(new Set(depois.map((e) => e.codigo)).size, 3);
+  test("recusa definitiva da API não fica guardada", async () => {
+    respostas.push({ status: 409, corpo: { error: "Esta tarefa já foi decidida." } });
+    await assert.rejects(r.concluirRecomendacao(5, resultado, {}), (e) => e.guardada === false && e.status === 409);
+    assert.equal(memoria.has(CHAVE), false);
   });
 
-  test("recusa por tempo traz uma tarefa que cabe numa faixa menor; a recusada não volta em outra vaga", () => {
-    const [a] = r.montarEtapas({ habilidadeId: 16, nivel: 3, tempo: 3 });
-    const ajustes = { 0: { excluidos: [a.codigo], dTempo: -1, dNivel: 0 } };
-    const trocadas = r.montarEtapas({ habilidadeId: 16, nivel: 3, tempo: 3, ajustes });
-    assert.notEqual(trocadas[0].codigo, a.codigo);
-    assert.ok(!trocadas.some((e) => e.codigo === a.codigo));
-    assert.ok(trocadas[0].tempoTarefa <= 2);
-    assert.match(trocadas[0].ajustada, /outra tarefa/);
+  test("reenvio que falha de novo continua na fila; 404 sai dela", async () => {
+    memoria.set(CHAVE, JSON.stringify({ 5: { status: "concluida", ...resultado }, 6: { status: "concluida", ...resultado } }));
+    respostas.push({ status: 500, corpo: null });
+    await r.enviarPendentes({}); // erro do servidor: para na primeira e tenta de novo na próxima busca
+    assert.deepEqual(Object.keys(JSON.parse(memoria.get(CHAVE))), ["5", "6"]);
+    respostas.push({ status: 404, corpo: { error: "Recomendação não encontrada." } });
+    await r.enviarPendentes({});
+    assert.equal(memoria.has(CHAVE), false);
   });
 
-  test("recusa por dificuldade desce um nível", () => {
-    const ajustes = { 0: { excluidos: ["x"], dTempo: 0, dNivel: -1 } };
-    const [e] = r.montarEtapas({ habilidadeId: 12, nivel: 3, tempo: 3, ajustes });
-    assert.equal(e.recomendacao.nivel, 2);
-  });
-
-  test("refazer: tarefas de rodadas anteriores só voltam se faltar tarefa", () => {
-    const primeira = r.montarEtapas(base).map((e) => e.codigo);
-    const segunda = r.montarEtapas({ ...base, vistas: primeira }).map((e) => e.codigo);
-    assert.equal(segunda.filter((c) => primeira.includes(c)).length, 0);
-    const todas = r.ranquear(base).map(([c]) => c);
-    const esgotadas = r.montarEtapas({ ...base, vistas: todas });
-    assert.equal(esgotadas.length, 3);
+  test("a fila é por conta", async () => {
+    respostas.push({ rede: true });
+    await assert.rejects(r.concluirRecomendacao(5, resultado, {}));
+    const outro = Buffer.from(JSON.stringify({ sub: "7" })).toString("base64url");
+    api.setToken(`x.${outro}.y`);
+    await r.enviarPendentes({});
+    assert.equal(chamadas.length, 1); // nada da conta 42 foi enviado com o token da 7
+    assert.ok(memoria.has(CHAVE));
   });
 });

@@ -50,6 +50,7 @@ export function TarefaFluxo({ missao, indice, reduzida = false, mostrarIntro, ao
   const [passo, setPasso] = useState(0);
   const tela = passos[passo];
   const titulo = useRef(null);
+  const [abertaEm] = useState(() => Date.now()); // a duração vai junto com a conclusão
 
   // respostas
   const [escalas, setEscalas] = useState({});
@@ -92,6 +93,7 @@ export function TarefaFluxo({ missao, indice, reduzida = false, mostrarIntro, ao
       // tarefa do recomendador: as respostas e a utilidade (1 a 5) são o resultado que o modelo vai aprender
       dados.respostas = respostas;
       dados.utilidade = utilidade;
+      dados.duracaoSeg = Math.round((Date.now() - abertaEm) / 1000);
       dados.recomendacao = etapa.recomendacao;
     }
     registrarEvento("etapa_concluida", { etapa: etapa.id, ...dados });
