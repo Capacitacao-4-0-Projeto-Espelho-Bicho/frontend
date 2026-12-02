@@ -10,6 +10,37 @@ Estado em 01/12/2026: o experimento foi feito e validado com **resultados simula
 ligado ao app nem ao back-end.** Experimento no commit `bab7771`, branch `worktree-tarefas-rf`
 (pasta `ml/tarefas_rf/`). Back-end conferido no commit `16bbbcd`.
 
+## Aplicado no front (competência 3), 01/12/2026
+
+**Fase 1 feita, só no front. O back-end continua sem rotas de recomendação.** As sub-trilhas das habilidades 11 a 16
+(Criatividade) recebem 3 tarefas escolhidas pelo random forest para o nível e o tempo da pessoa. As demais
+competências continuam com o modelo de tarefas de `data/trilhas.js`.
+
+- **Como o modelo roda:** fora do app. `python -I ml/tarefas_rf/exportar.py` pontua as 60 tarefas para os 12 perfis
+  (nível 1-4 x tempo 1-3) e grava `src/data/criatividade/tarefas.json` (texto e questões, **sem as pontuações**) e
+  `ranking.json` (`habilidadeId|nivel|tempo` -> `[[codigo, nota], ...]`). O app só consulta o ranking: mesmo resultado do
+  modelo, sem Python no navegador. Refaça o export sempre que o modelo ou o CSV mudar; ele confere o ranking contra
+  `nucleo.ranquear` nas 72 situações e o nome de cada habilidade contra o banco.
+- **Código:** `src/services/recomendador.js` (a interface que a fase 2 troca por uma rota), `src/hooks/useRecomendacao.js`
+  (estado: tempo, tarefas fechadas, recusas, "refazer"), `src/components/TempoAgora.jsx` (pergunta do tempo), questionário
+  em `TarefaFluxo.jsx` e troca de tarefa na recusa em `EtapaCartao.jsx`. Testes: `node --test tests/recomendador.test.mjs`.
+- **Entradas:** nível = `trilha.nivelOrigem` (nivelamento concluído; **sem nivelamento todo mundo é nível 1**). Tempo = "Quanto
+  tempo você tem agora?" na sub-trilha, nas faixas do modelo (5 a 15, 15 a 30, 30 a 60 min), lembrado em `localStorage`. O app
+  não guarda o `tempo` do cadastro (não há `GET /me`), e as faixas do cadastro são outras. No desenvolvimento, `?nivel=1..4`
+  na URL de abertura força o nível (para testar sem nivelamento).
+- **3 tarefas por sub-trilha** (`QUANTIDADE`): o catálogo tem 2 ou 3 tarefas por nível e habilidade. Medido no modelo salvo: a
+  1ª escolha é do nível da pessoa em 93% das situações, mas na 1ª a 3ª só 53% e na 1ª a 6ª 37%.
+- **Recusa:** não há versão reduzida (`etapa.reduzida` é `null`). O motivo "tempo" traz uma tarefa de faixa menor, "difícil"
+  uma de um nível abaixo, os outros só trocam a tarefa. A tarefa recusada não volta em outra vaga.
+- **Refazer a sub-trilha** traz outras tarefas; as da rodada anterior só voltam se faltarem candidatas.
+- **Fim da tarefa:** questões de múltipla escolha (uma por passo) e "Esta tarefa foi útil para desenvolver esta habilidade"
+  de 1 a 5, que é o rótulo do aprendizado futuro. Os eventos `recomendacao` e `etapa_concluida` (com `respostas`, `utilidade`
+  e `regra_usada = rf_tarefas_v1`) ficam só no `rastreio.js` (memória e console): **nada é gravado ainda, então não há dado
+  real para treinar**. As notas vêm de resultados simulados.
+- **Não testado num navegador** com o fluxo completo (build e testes do recomendador passam).
+- **Fase 2 (back-end, pendente):** carregar as 60 atividades, rotas de recomendação/execução/feedback, o serviço do modelo
+  (seções 6.1 a 6.3) e trocar o corpo de `recomendador.js` por uma chamada à API. Fase 3: treinar com resultados reais (6.5).
+
 ## Em uma frase
 
 Um random forest treinado para prever "a pessoa conclui a tarefa e a acha útil" escolhe a tarefa certa

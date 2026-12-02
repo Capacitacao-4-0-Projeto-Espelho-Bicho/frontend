@@ -6,9 +6,9 @@ import { TEMPOS_DIA } from "../data/missaoDemo";
 import { medirTempo, registrarEvento } from "../services/rastreio";
 
 // Tela de tarefa (design do João, SCRUM-88; implementação SCRUM-89).
-// Abre quando a pessoa começa uma etapa da trilha. Na primeira vez mostra
-// antes duas telas de explicação: o que a missão treina e como a trilha
-// funciona. Depois vêm a etapa em si e a autoavaliação de 1 a N (como se
+// Abre quando a pessoa começa uma tarefa de uma sub-trilha (`missao` é a
+// sub-trilha). Na primeira vez mostra antes duas telas de explicação: o que a
+// sub-trilha treina e como as tarefas funcionam. Depois vêm a etapa em si e a autoavaliação de 1 a N (como se
 // saiu e quanto foi difícil), que é o feedback objetivo pedido na reunião
 // de 14/10. Ponto de partida e reflexão já são respostas, então não pedem
 // a autoavaliação extra.
@@ -37,11 +37,14 @@ function Pontos({ total, atual }) {
 export function TarefaFluxo({ missao, indice, reduzida = false, mostrarIntro, aoIntroVista, aoConcluir, aoNaoPosso, aoSair }) {
   const etapa = missao.etapas[indice];
   const total = missao.etapas.length;
-  const precisaAvaliar = !etapa.escalas && !etapa.acoes;
+  // Tarefa do recomendador: questionário de múltipla escolha (uma questão por passo) e,
+  // no fim, "Esta tarefa foi útil...?" de 1 a 5 (o rótulo que o modelo aprenderá a prever)
+  const questoes = etapa.questoes ?? null;
+  const precisaAvaliar = !etapa.escalas && !etapa.acoes && !questoes;
   // a lista de passos é decidida ao abrir e não muda no meio do fluxo
   const [passos] = useState(() => [
     ...(mostrarIntro ? PASSOS_INTRO : []),
-    "tarefa",
+    ...(questoes ? [...questoes.map((_, i) => `q${i}`), "utilidade"] : ["tarefa"]),
     ...(precisaAvaliar ? ["avaliacao"] : []),
   ]);
   const [passo, setPasso] = useState(0);
@@ -54,6 +57,8 @@ export function TarefaFluxo({ missao, indice, reduzida = false, mostrarIntro, ao
   const [acao, setAcao] = useState("");
   const [saiu, setSaiu] = useState(0);
   const [dificuldade, setDificuldade] = useState(0);
+  const [respostas, setRespostas] = useState({}); // ordem da questão -> letra da alternativa
+  const [utilidade, setUtilidade] = useState(0);
 
   useEffect(() => medirTempo("tarefa_aberta", { etapa: etapa.id }), [etapa.id]);
 
@@ -72,7 +77,7 @@ export function TarefaFluxo({ missao, indice, reduzida = false, mostrarIntro, ao
   }, [aoSair]);
 
   function avancar() {
-    if (PASSOS_INTRO.includes(tela) && passos[passo + 1] === "etapa") aoIntroVista();
+    if (tela === PASSOS_INTRO[PASSOS_INTRO.length - 1]) aoIntroVista();
     setPasso((p) => p + 1);
   }
 
@@ -83,6 +88,12 @@ export function TarefaFluxo({ missao, indice, reduzida = false, mostrarIntro, ao
 
   function concluir(extra = {}) {
     const dados = { reduzida, escalas, tempo, acao, saiu, dificuldade, ...extra };
+    if (questoes) {
+      // tarefa do recomendador: as respostas e a utilidade (1 a 5) são o resultado que o modelo vai aprender
+      dados.respostas = respostas;
+      dados.utilidade = utilidade;
+      dados.recomendacao = etapa.recomendacao;
+    }
     registrarEvento("etapa_concluida", { etapa: etapa.id, ...dados });
     aoConcluir(dados);
   }
@@ -92,9 +103,9 @@ export function TarefaFluxo({ missao, indice, reduzida = false, mostrarIntro, ao
     conteudo = (
       <div className="tarefa-grade">
         <div className="tarefa-texto">
-          <p className="tarefa-sobre">Sub-trilha: {missao.nome}</p>
+          <p className="tarefa-sobre">Trilha {missao.competencia} · sub-trilha {missao.nome}</p>
           <h1 ref={titulo} tabIndex={-1}>
-            Esta sub-trilha treina {missao.competencia.toLowerCase()}
+            Esta sub-trilha treina uma habilidade da sua trilha
           </h1>
           <p>{missao.habilidade}.</p>
           <p>
@@ -119,15 +130,22 @@ export function TarefaFluxo({ missao, indice, reduzida = false, mostrarIntro, ao
       <div className="tarefa-texto tarefa-texto-largo">
         <p className="tarefa-sobre">Como funciona</p>
         <h1 ref={titulo} tabIndex={-1}>
-          Cada tarefa é um passo na sua trilha até o troféu
+          Cada tarefa é um passo da sub-trilha até a medalha
         </h1>
         <div className="tarefa-previa">
           <Trilha etapas={missao.etapas} etapaAtual={indice} previa />
         </div>
-        <p>
-          Ao terminar cada etapa, você avalia de 1 a {missao.escala} como se saiu e quanto ela foi difícil. Não
-          precisa escrever nada nem enviar arquivo.
-        </p>
+        {missao.recomendada ? (
+          <p>
+            Escolhemos estas tarefas pelo seu nível e pelo tempo que você tem. Cada uma tem questões de múltipla
+            escolha, e no fim você diz de 1 a 5 se ela foi útil. Não precisa escrever nada nem enviar arquivo.
+          </p>
+        ) : (
+          <p>
+            Ao terminar cada etapa, você avalia de 1 a {missao.escala} como se saiu e quanto ela foi difícil. Não
+            precisa escrever nada nem enviar arquivo.
+          </p>
+        )}
         <div className="tarefa-escala-exemplo" aria-hidden="true">
           {Array.from({ length: missao.escala }, (_, i) => i + 1).map((n) => (
             <span key={n} className={n === missao.escala - 1 ? "marcado" : ""}>
@@ -137,7 +155,69 @@ export function TarefaFluxo({ missao, indice, reduzida = false, mostrarIntro, ao
         </div>
       </div>
     );
-  } else if (tela === "etapa") {
+  } else if (questoes && tela.startsWith("q")) {
+    const i = Number(tela.slice(1));
+    const q = questoes[i];
+    const escolhida = respostas[q.ordem];
+    conteudo = (
+      <div className="tarefa-grade">
+        <div className="tarefa-texto">
+          <p className="tarefa-sobre">
+            Tarefa {indice + 1} de {total}: {etapa.tipo} · {etapa.duracao} minutos
+          </p>
+          <h1 ref={titulo} tabIndex={-1}>
+            {etapa.titulo}
+          </h1>
+          {i === 0 && etapa.ajustada && <p className="cartao-aviso">{etapa.ajustada}</p>}
+          {i === 0 && <p className="tarefa-atividade">{etapa.atividade}</p>}
+          <div className="tarefa-respostas">
+            <Opcoes
+              legenda={`Questão ${i + 1} de ${questoes.length}: ${q.enunciado}`}
+              nome={`questao-${q.ordem}`}
+              opcoes={q.alternativas.map((a) => ({ id: a.letra, rotulo: a.texto }))}
+              valor={escolhida}
+              aoMudar={(letra) => setRespostas((r) => ({ ...r, [q.ordem]: letra }))}
+            />
+          </div>
+          <div className="tarefa-acoes">
+            <button type="button" className="botao-primario" disabled={!escolhida} onClick={avancar}>
+              {i === questoes.length - 1 ? "Continuar" : "Próxima questão"}
+            </button>
+            <button type="button" className="cartao-link" onClick={aoNaoPosso}>
+              Não consegui fazer agora
+            </button>
+          </div>
+        </div>
+        <Disco etapa={etapa} indice={indice} />
+      </div>
+    );
+  } else if (questoes && tela === "utilidade") {
+    conteudo = (
+      <div className="tarefa-texto">
+        <p className="tarefa-sobre">
+          Tarefa {indice + 1} de {total}: {etapa.tipo}
+        </p>
+        <h1 ref={titulo} tabIndex={-1}>
+          Como foi esta tarefa?
+        </h1>
+        <div className="tarefa-respostas tarefa-avaliacao">
+          <Escala
+            nome="utilidade"
+            pontos={5}
+            pergunta="Esta tarefa foi útil para desenvolver esta habilidade."
+            valor={utilidade}
+            aoMudar={setUtilidade}
+            pontas={["Discordo totalmente", "Concordo totalmente"]}
+          />
+        </div>
+        <div className="tarefa-acoes">
+          <button type="button" className="botao-primario" disabled={!utilidade} onClick={() => concluir()}>
+            Enviar avaliação
+          </button>
+        </div>
+      </div>
+    );
+  } else if (tela === "tarefa") {
     const pode = etapa.escalas ? etapa.escalas.every((e) => escalas[e.id]) && tempo : etapa.acoes ? acao : true;
     conteudo = (
       <div className="tarefa-grade">
@@ -250,7 +330,7 @@ export function TarefaFluxo({ missao, indice, reduzida = false, mostrarIntro, ao
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M15 5l-7 7 7 7" />
           </svg>
-          {passo === 0 ? "Voltar à trilha" : "Voltar"}
+          {passo === 0 ? "Voltar à sub-trilha" : "Voltar"}
         </button>
         {passos.length > 1 && <Pontos total={passos.length} atual={passo} />}
       </header>

@@ -2,9 +2,9 @@ import { ilustracaoDe } from "./Trilha";
 import { DiscoNo } from "./IconesHome";
 
 // Aba "Atividades" (design do João, SCRUM-88): quanto da sub-trilha atual já
-// foi feito, um botão para retomar de onde parou e as sub-trilhas da
-// competência (SCRUM-110). Só a primeira tem tarefas de demonstração; as
-// outras aparecem bloqueadas até o front usar as rotas do back-end.
+// foi feito, um botão para retomar de onde parou e as sub-trilhas da trilha
+// (SCRUM-110: trilha = competência -> sub-trilhas = habilidades -> tarefas).
+// As sub-trilhas abrem em ordem: cada uma depois do fechamento da anterior.
 
 function Anel({ valor }) {
   const r = 52;
@@ -25,18 +25,23 @@ function Anel({ valor }) {
   );
 }
 
-export function PainelAtividades({ missao, etapaAtual, aoRetomar, aoVerTrilha }) {
-  const total = missao.etapas.length;
-  const feitas = Math.min(etapaAtual, total);
+export function PainelAtividades({ trilha, subAtual, feitasDe, aoRetomar, aoAbrirSubtrilha, aoVerTrilha }) {
+  const subtrilhas = trilha.subtrilhas;
+  const fechadas = Math.min(subAtual, subtrilhas.length);
+  const trilhaConcluida = fechadas >= subtrilhas.length;
+  const indiceAtual = Math.min(subAtual, subtrilhas.length - 1);
+  const atual = subtrilhas[indiceAtual];
+  const total = atual.etapas.length;
+  const feitas = feitasDe(indiceAtual);
   const pct = Math.round((feitas / total) * 100);
-  const concluida = feitas >= total;
-  const atual = missao.etapas[Math.min(etapaAtual, total - 1)];
-  const subtrilhas = missao.subtrilhas ?? [missao.nome];
+  const semTarefas = feitas >= total;
+  const proxima = atual.etapas[Math.min(feitas, total - 1)];
 
   let frase;
-  if (feitas === 0) frase = `Você ainda não começou a sub-trilha ${missao.nome}.`;
-  else if (concluida) frase = `Você concluiu todas as tarefas de ${missao.nome}. Falta o fechamento no troféu.`;
-  else frase = `Você já concluiu ${pct}% da sub-trilha ${missao.nome}. Próxima tarefa: ${atual.tipo}.`;
+  if (trilhaConcluida) frase = `Você fechou as ${subtrilhas.length} sub-trilhas. Falta o fechamento da trilha no troféu.`;
+  else if (feitas === 0) frase = `Você ainda não começou a sub-trilha ${atual.nome}.`;
+  else if (semTarefas) frase = `Você concluiu todas as tarefas de ${atual.nome}. Falta a medalha.`;
+  else frase = `Você já concluiu ${pct}% da sub-trilha ${atual.nome}. Próxima tarefa: ${proxima.tipo}.`;
 
   return (
     <section className="atividades" aria-labelledby="atividades-titulo">
@@ -50,7 +55,7 @@ export function PainelAtividades({ missao, etapaAtual, aoRetomar, aoVerTrilha })
           <p>{frase}</p>
           <div className="tarefa-acoes">
             <button type="button" className="botao-primario" onClick={aoRetomar}>
-              {feitas === 0 ? "Começar tarefa" : concluida ? "Abrir o troféu" : "Retomar tarefa"}
+              {trilhaConcluida ? "Abrir o troféu" : semTarefas ? "Abrir a medalha" : feitas === 0 ? "Começar tarefa" : "Retomar tarefa"}
             </button>
             <button type="button" className="cartao-link" onClick={aoVerTrilha}>
               Ver a trilha
@@ -59,42 +64,51 @@ export function PainelAtividades({ missao, etapaAtual, aoRetomar, aoVerTrilha })
         </div>
       </div>
 
-      {/* SCRUM-110: competência -> sub-trilhas (habilidades) -> tarefas */}
-      <h2 className="atividades-subtitulo">Competência {missao.competencia}</h2>
+      <h2 className="atividades-subtitulo">Trilha {trilha.competencia.nome}</h2>
       <p className="atividades-explica">
-        Cada sub-trilha trabalha uma habilidade da competência, com tarefas curtas em ordem.
+        Cada sub-trilha trabalha uma habilidade da competência, com tarefas curtas em ordem.{" "}
+        {fechadas} de {subtrilhas.length} sub-trilhas fechadas.
       </p>
       <ul className="atividades-lista">
-        {subtrilhas.map((nome, i) =>
-          i === 0 ? (
-            <li key={nome}>
-              <button type="button" className="atividade-cartao" onClick={aoRetomar}>
-                <span className="atividade-competencia">Sub-trilha {i + 1} · em andamento</span>
-                <span className="atividade-ilustra" aria-hidden="true">
-                  <DiscoNo id="ativ-atual" Ilustracao={ilustracaoDe(atual, etapaAtual)} atual />
+        {subtrilhas.map((sub, i) => {
+          const n = sub.etapas.length;
+          const k = feitasDe(i);
+          const ilustracao = ilustracaoDe({ id: `sub-${sub.id}` }, i);
+          if (i > subAtual) {
+            return (
+              <li key={sub.id}>
+                <div className="atividade-cartao bloqueada" aria-disabled="true">
+                  <span className="atividade-competencia">Sub-trilha {i + 1} · bloqueada</span>
+                  <span className="atividade-ilustra" aria-hidden="true">
+                    <DiscoNo id={`ativ-sub-${sub.id}`} Ilustracao={ilustracao} />
+                  </span>
+                  <span className="atividade-nome">{sub.nome}</span>
+                  <span className="atividade-meta">Abre depois do fechamento da sub-trilha {i}</span>
+                </div>
+              </li>
+            );
+          }
+          const fechada = i < subAtual;
+          return (
+            <li key={sub.id}>
+              <button type="button" className="atividade-cartao" onClick={() => aoAbrirSubtrilha(i)}>
+                <span className="atividade-competencia">
+                  Sub-trilha {i + 1} · {fechada ? "fechada" : "em andamento"}
                 </span>
-                <span className="atividade-nome">{nome}</span>
+                <span className="atividade-ilustra" aria-hidden="true">
+                  <DiscoNo id={`ativ-sub-${sub.id}`} Ilustracao={ilustracao} atual={!fechada} />
+                </span>
+                <span className="atividade-nome">{sub.nome}</span>
                 <span className="atividade-barra" aria-hidden="true">
-                  <span style={{ transform: `scaleX(${Math.max(feitas / total, 0.02)})` }} />
+                  <span style={{ transform: `scaleX(${Math.max(k / n, 0.02)})` }} />
                 </span>
                 <span className="atividade-meta">
-                  {feitas} de {total} tarefas · {pct}%
+                  {k} de {n} tarefas · {Math.round((k / n) * 100)}%
                 </span>
               </button>
             </li>
-          ) : (
-            <li key={nome}>
-              <div className="atividade-cartao bloqueada" aria-disabled="true">
-                <span className="atividade-competencia">Sub-trilha {i + 1} · bloqueada</span>
-                <span className="atividade-ilustra" aria-hidden="true">
-                  <DiscoNo id={`ativ-bloq-${i}`} Ilustracao={ilustracaoDe({ id: "contexto" }, 3)} />
-                </span>
-                <span className="atividade-nome">{nome}</span>
-                <span className="atividade-meta">Abre depois do fechamento da sub-trilha {i}</span>
-              </div>
-            </li>
-          )
-        )}
+          );
+        })}
       </ul>
     </section>
   );

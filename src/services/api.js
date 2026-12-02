@@ -100,8 +100,8 @@ export async function request(path, { method = "GET", body, auth = false, aoDemo
 }
 
 // Chamada leve só para acordar o servidor enquanto a pessoa preenche o
-// formulário. A rota só aceita POST, então a resposta é 405, e tudo bem:
-// o que importa é o Render começar a subir.
+// formulário. Sem token, a API responde 401 (o JWT é conferido antes de o
+// método ser recusado), e tudo bem: o que importa é o Render começar a subir.
 export function acordarServidor() {
   fetch(`${API_BASE}/api/auth/login`, { method: "GET" }).catch(() => {});
 }

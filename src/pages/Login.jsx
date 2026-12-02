@@ -8,7 +8,7 @@ import { IconeGoogle, IconeFacebook } from "../components/IconesSociais";
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export default function Login() {
-  const { entrar, sessaoExpirada } = useAuth();
+  const { entrar, sessaoExpirada, carregarCompetenciasEscolhidas } = useAuth();
   const navigate = useNavigate();
   const transicao = useTransicao();
   const location = useLocation();
@@ -42,7 +42,16 @@ export default function Login() {
 
     setEnviando(true);
     try {
-      await entrar({ email: form.email.trim(), senha: form.senha }, { aoDemorar: () => setDemorando(true) });
+      const opcoes = { aoDemorar: () => setDemorando(true) };
+      await entrar({ email: form.email.trim(), senha: form.senha }, opcoes);
+      // Primeiro acesso (nenhuma competência escolhida): a escolha vem antes da
+      // Home, no mesmo layout, então o painel fica e só o formulário troca.
+      // Se a checagem falhar, segue para a Home, que confere de novo.
+      const escolhidas = await carregarCompetenciasEscolhidas(opcoes);
+      if (escolhidas?.length === 0) {
+        navigate("/competencias", { replace: true });
+        return;
+      }
       // o cérebro do painel voa até o logo da Home
       transicao(() => navigate("/", { replace: true }), "entrar");
     } catch (err) {

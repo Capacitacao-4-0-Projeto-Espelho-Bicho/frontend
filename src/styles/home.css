@@ -1626,3 +1626,262 @@ button.atividade-cartao:active,
     transform: none;
   }
 }
+
+/* ---------- Níveis da trilha ---------- */
+/* Trilha (competência): texto direto no céu, discos azuis e troféu.
+   Sub-trilha: painel de vidro (o mesmo da aba Atividades), quadro próprio
+   para as tarefas, discos verdes e medalha. */
+
+/* contador abaixo de cada sub-trilha no nível da trilha ("2/6") */
+.etapa-selo {
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  transform: translate(-50%, 2px);
+  padding: 1px var(--esp-2);
+  border: 1px solid rgba(143, 209, 106, 0.4);
+  border-radius: var(--raio-pilula);
+  background: rgba(7, 29, 33, 0.85);
+  color: var(--cor-broto);
+  font-size: var(--tipo-xs);
+  font-weight: var(--peso-forte);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* painel do topo da sub-trilha */
+.home-intro.subtrilha-painel {
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding: clamp(var(--esp-5), 3vw, var(--esp-7));
+  border: 1px solid var(--home-linha);
+  border-radius: var(--raio-3);
+  background: rgba(7, 29, 33, 0.72);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), var(--sombra-2);
+}
+
+.home-migalhas {
+  margin: 0 0 var(--esp-4);
+}
+
+/* "Voltar à trilha principal": pílula com borda, bem visível */
+.migalhas-voltar,
+.subtrilha-voltar-fim {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--esp-2);
+  min-height: 44px;
+  padding: 0 var(--esp-4) 0 var(--esp-3);
+  border: 1px solid var(--home-borda-campo);
+  border-radius: var(--raio-pilula);
+  background: var(--home-campo);
+  color: var(--home-tinta);
+  font: inherit;
+  font-size: var(--tipo-sm);
+  font-weight: var(--peso-medio);
+  cursor: pointer;
+  transition: background-color var(--dur-rapida) var(--ease-padrao), border-color var(--dur-rapida) var(--ease-padrao);
+}
+
+.migalhas-voltar:hover,
+.subtrilha-voltar-fim:hover {
+  border-color: var(--home-borda-campo-hover);
+  background: var(--home-hover);
+}
+
+.migalhas-voltar svg,
+.subtrilha-voltar-fim svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.subtrilha-sobre {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--esp-2) var(--esp-3);
+}
+
+.subtrilha-chip {
+  padding: 2px var(--esp-3);
+  border: 1px solid rgba(143, 209, 106, 0.4);
+  border-radius: var(--raio-pilula);
+  background: rgba(143, 209, 106, 0.14);
+  color: var(--cor-broto);
+  font-size: var(--tipo-xs);
+  font-weight: var(--peso-forte);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.subtrilha-de {
+  color: var(--home-suave);
+}
+
+.home-progresso.subtrilha-progresso {
+  width: auto;
+  margin: var(--esp-4) 0 0;
+}
+
+/* medalha da sub-trilha no painel: apagada até ser conquistada */
+.subtrilha-emblema {
+  width: clamp(96px, 9vw, 136px);
+  align-self: center;
+  opacity: 0.5;
+  filter: saturate(0.4);
+  transition: opacity var(--dur-media) var(--ease-padrao), filter var(--dur-media) var(--ease-padrao);
+}
+
+.subtrilha-emblema.fechada {
+  opacity: 1;
+  filter: none;
+}
+
+/* quadro das tarefas: em vez da faixa de ponta a ponta da trilha, uma
+   janela com borda verde e as curvas do mapa topográfico ao fundo */
+:root .home .home-trilha.home-trilha-sub {
+  width: var(--home-largura);
+  margin: clamp(var(--esp-4), 2vw, var(--esp-6)) auto 0;
+  border: 1px solid rgba(143, 209, 106, 0.28);
+  border-radius: var(--raio-3);
+  background:
+    radial-gradient(70% 90% at 50% 60%, rgba(56, 193, 147, 0.22), transparent 75%),
+    rgba(7, 29, 33, 0.55);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), var(--sombra-2);
+}
+
+:root .home .home-trilha.home-trilha-sub::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: rgba(143, 209, 106, 0.1);
+  -webkit-mask: url("../assets/home/topografico.svg") center / 1200px auto repeat;
+  mask: url("../assets/home/topografico.svg") center / 1200px auto repeat;
+  pointer-events: none;
+}
+
+.home-trilha-sub > .trilha {
+  z-index: 1;
+}
+
+.subtrilha-fim {
+  width: 100%;
+  justify-content: center;
+  margin-top: var(--esp-5);
+}
+
+.home .so-leitor {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.home-intro h1:focus {
+  outline: none;
+}
+
+.home-intro h1:focus-visible {
+  outline: 2px solid var(--home-verde);
+  outline-offset: 4px;
+}
+
+.home-nota {
+  font-size: var(--tipo-xs);
+  color: var(--home-suave);
+}
+
+/* convite para o nivelamento (pages/Nivelamento.jsx) enquanto ele não foi concluído */
+.home-intro .home-nivelamento {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--esp-2) var(--esp-4);
+  width: fit-content;
+  max-width: 100%;
+  padding: var(--esp-3) var(--esp-3) var(--esp-3) var(--esp-4);
+  border: 1px solid color-mix(in srgb, var(--home-verde-claro) 55%, transparent);
+  border-radius: var(--raio-2);
+  background: color-mix(in srgb, var(--home-verde-claro) 12%, transparent);
+  font-size: var(--tipo-sm);
+}
+
+.home-nivelamento-acao {
+  min-height: 44px;
+  padding: 0 var(--esp-5);
+  border: 0;
+  border-radius: var(--raio-pilula);
+  background: var(--cor-broto);
+  color: #0c3a3b;
+  font: inherit;
+  font-weight: var(--peso-forte);
+  cursor: pointer;
+  transition: background-color var(--dur-rapida) var(--ease-padrao);
+}
+
+.home-nivelamento-acao:hover {
+  background: #a6e083;
+}
+
+.home-nivelamento-acao:focus-visible {
+  outline: 2px solid var(--home-verde);
+  outline-offset: 3px;
+}
+
+.home-carga {
+  min-height: 40vh;
+  align-content: start;
+}
+
+.home-carga-erro {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--esp-3);
+}
+
+.home-carga .botao-primario {
+  min-height: 48px;
+  padding: 0 var(--esp-6);
+  border-radius: var(--raio-pilula);
+  background: var(--cor-broto);
+  color: #0c3a3b;
+  font-weight: var(--peso-forte);
+}
+
+:root .home-carga .botao-primario:hover:not(:disabled),
+:root[data-tema] .home-carga .botao-primario:hover:not(:disabled) {
+  background: #a6e083;
+}
+
+@media (max-width: 860px) {
+  .home-intro.subtrilha-painel {
+    grid-template-columns: 1fr;
+    padding: var(--esp-5) var(--esp-4);
+  }
+
+  /* no celular a medalha já aparece no alto do quadro das tarefas */
+  .subtrilha-emblema {
+    display: none;
+  }
+
+  :root .home .home-trilha.home-trilha-sub {
+    width: calc(100% - 32px);
+    max-width: 440px;
+    margin-top: var(--esp-5);
+  }
+}

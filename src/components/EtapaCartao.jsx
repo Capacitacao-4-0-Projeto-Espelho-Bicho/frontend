@@ -3,6 +3,7 @@ import {
   MOTIVOS_RECUSA,
   MOTIVOS_NAO_ATINGIU,
 } from "../data/missaoDemo";
+import { textoNiveis } from "../data/trilhas";
 import { medirTempo, registrarEvento } from "../services/rastreio";
 
 // Cartão que abre ao tocar num nó da trilha (Especificação, item 8.3).
@@ -105,10 +106,13 @@ export function Opcoes({ legenda, nome, opcoes, valor, aoMudar, foco }) {
 export function EtapaCartao({ missao, indice, estado, recusas, aoComecar, aoRecusar, aoFechar }) {
   const etapa = missao.etapas[indice];
   const total = missao.etapas.length;
-  const [tela, setTela] = useState(recusas > 0 && estado === "atual" ? "reduzida" : "detalhe");
+  // As tarefas do recomendador não têm versão reduzida: a recusa troca a tarefa por outra
+  // (o motivo "tempo" traz uma mais curta, "difícil" uma mais fácil).
+  const temReduzida = Boolean(etapa.reduzida);
+  const [tela, setTela] = useState(recusas > 0 && estado === "atual" && temReduzida ? "reduzida" : "detalhe");
   const [motivo, setMotivo] = useState("");
   const [outro, setOutro] = useState("");
-  const reduzida = tela === "reduzida";
+  const reduzida = tela === "reduzida" && temReduzida;
   const duracao = reduzida ? etapa.reduzida.duracao : etapa.duracao;
 
   // ao trocar de tela dentro do cartão, o foco vai para o primeiro campo
@@ -148,7 +152,8 @@ export function EtapaCartao({ missao, indice, estado, recusas, aoComecar, aoRecu
           if (!pode) return;
           registrarEvento("etapa_recusada", { etapa: etapa.id, motivo });
           aoRecusar({ motivo, texto: outro.trim() });
-          setTela("reduzida");
+          setTela(temReduzida ? "reduzida" : "detalhe");
+          setMotivo("");
         }}
       >
         <Opcoes
@@ -183,7 +188,7 @@ export function EtapaCartao({ missao, indice, estado, recusas, aoComecar, aoRecu
 
   const bloqueada = estado === "bloqueada";
   const feita = estado === "feita";
-  const segundaRecusa = reduzida && recusas >= 1;
+  const segundaRecusa = (reduzida || !temReduzida) && recusas >= 1;
 
   return moldura(
     <>
@@ -198,15 +203,17 @@ export function EtapaCartao({ missao, indice, estado, recusas, aoComecar, aoRecu
       <p className="cartao-atividade">{reduzida ? etapa.reduzida.atividade : etapa.atividade}</p>
       <p className="cartao-evidencia">
         <span>Ao terminar</span>
-        {etapa.escalas
-          ? `Você responde ${etapa.escalas.length} escalas de 1 a ${missao.escala} e o seu tempo disponível.`
-          : etapa.acoes
-            ? "Você escolhe uma ação numa lista."
-            : `Você avalia de 1 a ${missao.escala} como se saiu e quanto foi difícil. Não precisa enviar texto nem gravação.`}
+        {etapa.questoes
+          ? `Você responde ${etapa.questoes.length} questões de múltipla escolha e diz de 1 a 5 se a tarefa foi útil. Não precisa enviar texto nem gravação.`
+          : etapa.escalas
+            ? `Você responde ${etapa.escalas.length} escalas de 1 a ${missao.escala} e o seu tempo disponível.`
+            : etapa.acoes
+              ? "Você escolhe uma ação numa lista."
+              : `Você avalia de 1 a ${missao.escala} como se saiu e quanto foi difícil. Não precisa enviar texto nem gravação.`}
       </p>
 
       {bloqueada && (
-        <p className="cartao-estado">Conclua a etapa {indice} para desbloquear esta.</p>
+        <p className="cartao-estado">Conclua a tarefa {indice} para desbloquear esta.</p>
       )}
       {feita && <p className="cartao-estado feita">Tarefa concluída.</p>}
 
@@ -237,7 +244,7 @@ export function EtapaCartao({ missao, indice, estado, recusas, aoComecar, aoRecu
       )}
       {segundaRecusa && etapa.obrigatoria && (
         <p className="cartao-nota">
-          Esta é a tarefa principal da sub-trilha: sem ela o troféu não consegue atualizar o seu nível.
+          Esta é a tarefa principal da sub-trilha: sem ela a medalha não consegue atualizar o seu nível.
         </p>
       )}
       {estado !== "atual" && (
@@ -251,10 +258,12 @@ export function EtapaCartao({ missao, indice, estado, recusas, aoComecar, aoRecu
   );
 }
 
-// Fechamento da missão (troféu, item 7.3): a pessoa se posiciona entre os
-// descritores do nível de origem e do nível-alvo. Se não atingiu, diz o que
-// pesou e escolhe refazer no mesmo contexto ou em outro (reunião de 14/10).
-export function TrofeuCartao({ missao, concluida, aoRefazer, aoFechar }) {
+// Fechamento da sub-trilha (medalha; item 7.3 da Especificação): a pessoa se posiciona entre os
+// descritores do nível de origem e do nível-alvo. Se atingiu, `aoConcluir`
+// fecha a sub-trilha e libera a próxima. Se não, diz o que pesou e escolhe
+// refazer no mesmo contexto ou em outro (reunião de 14/10). `fechada`: a
+// sub-trilha já foi fechada antes e o cartão só confirma isso.
+export function TrofeuCartao({ missao, concluida, fechada = false, aoRefazer, aoConcluir, aoFechar }) {
   const [escolha, setEscolha] = useState(null);
   const [motivo, setMotivo] = useState("");
   const titulo = (
@@ -264,17 +273,26 @@ export function TrofeuCartao({ missao, concluida, aoRefazer, aoFechar }) {
       </p>
       <h2 className="cartao-titulo">{missao.nome}</h2>
       <p className="cartao-meta">
-        <span>{missao.habilidadeCurta}</span>
+        <span>Trilha {missao.competencia}</span>
         <span aria-hidden="true">·</span>
-        <span>
-          Nível {missao.nivelOrigem} para {missao.nivelAlvo}
-        </span>
+        <span>{textoNiveis(missao, { curto: true })}</span>
       </p>
     </header>
   );
 
   let conteudo;
-  if (!concluida) {
+  if (fechada) {
+    conteudo = (
+      <>
+        <p className="cartao-aviso">Você já fechou esta sub-trilha.</p>
+        <div className="cartao-acoes">
+          <button type="button" className="botao-secundario" onClick={aoFechar} data-foco="">
+            Fechar
+          </button>
+        </div>
+      </>
+    );
+  } else if (!concluida) {
     conteudo = (
       <>
         <p className="cartao-atividade">
@@ -292,31 +310,36 @@ export function TrofeuCartao({ missao, concluida, aoRefazer, aoFechar }) {
     conteudo = (
       <fieldset className="cartao-recusa">
         <legend>Pense no seu desafio. Qual frase descreve melhor você agora?</legend>
-        {[missao.nivelOrigem, missao.nivelAlvo].map((n, i) => (
-          <label key={n} className="cartao-motivo">
+        {["origem", "alvo"].map((qual, i) => (
+          <label key={qual} className="cartao-motivo">
             <input
               type="radio"
               name="nivel"
               onChange={() => {
-                registrarEvento("trofeu_autoavaliacao", { nivel: n });
-                setEscolha(n);
+                registrarEvento("trofeu_autoavaliacao", {
+                  nivel: qual === "alvo" ? missao.nivelAlvo : missao.nivelOrigem,
+                });
+                setEscolha(qual);
               }}
               data-foco={i === 0 ? "" : undefined}
             />
-            <span>{missao.descritores[n]}</span>
+            <span>{missao.descritores[qual]}</span>
           </label>
         ))}
       </fieldset>
     );
-  } else if (escolha >= missao.nivelAlvo) {
+  } else if (escolha === "alvo") {
     conteudo = (
       <>
         <p className="cartao-aviso">Nível estimado: {missao.nivelAlvo}. Você atingiu a meta desta sub-trilha.</p>
         <p className="cartao-atividade">
-          O nível oficial é confirmado na próxima avaliação do ciclo. Próxima sub-trilha: {missao.proxima}.
+          O nível oficial é confirmado na próxima avaliação do ciclo.{" "}
+          {missao.proxima
+            ? `Próxima sub-trilha: ${missao.proxima}.`
+            : "Esta era a última sub-trilha: depois dela vem o fechamento da trilha."}
         </p>
         <div className="cartao-acoes">
-          <button type="button" className="botao-primario" onClick={aoFechar} data-foco="">
+          <button type="button" className="botao-primario" onClick={aoConcluir} data-foco="">
             Concluir sub-trilha
           </button>
         </div>
@@ -366,6 +389,55 @@ export function TrofeuCartao({ missao, concluida, aoRefazer, aoFechar }) {
   );
 }
 
+// Fechamento da trilha (a competência inteira): abre depois que todas as
+// sub-trilhas foram fechadas. O nível estimado vem das autoavaliações dos
+// medalhas das sub-trilhas; o oficial depende da próxima avaliação.
+export function TrilhaTrofeuCartao({ trilha, fechadas, aoFechar }) {
+  const total = trilha.subtrilhas.length;
+  const concluida = fechadas >= total;
+  const faltam = total - fechadas;
+  useEffect(() => {
+    registrarEvento("trilha_trofeu_aberto", { competencia: trilha.id, concluida });
+  }, [trilha.id, concluida]);
+
+  const titulo = (
+    <header className="cartao-topo">
+      <p className="cartao-sobre" id="trofeu-trilha-rotulo">
+        Fechamento da trilha
+      </p>
+      <h2 className="cartao-titulo">{trilha.competencia.nome}</h2>
+      <p className="cartao-meta">
+        <span>{total} sub-trilhas</span>
+        <span aria-hidden="true">·</span>
+        <span>{textoNiveis(trilha, { curto: true })}</span>
+      </p>
+    </header>
+  );
+  return (
+    <Moldura titulo={titulo} rotuloId="trofeu-trilha-rotulo" aoFechar={aoFechar}>
+      {concluida ? (
+        <>
+          <p className="cartao-aviso">Você fechou todas as sub-trilhas desta trilha.</p>
+          <p className="cartao-atividade">
+            Pelas suas autoavaliações, o seu nível estimado nesta competência é {trilha.nivelAlvo}. O nível
+            oficial é confirmado na próxima avaliação do ciclo.
+          </p>
+        </>
+      ) : (
+        <p className="cartao-atividade">
+          Feche as {total} sub-trilhas para abrir o fechamento da trilha.{" "}
+          {faltam === 1 ? "Falta 1 sub-trilha." : `Faltam ${faltam} sub-trilhas.`}
+        </p>
+      )}
+      <div className="cartao-acoes">
+        <button type="button" className={concluida ? "botao-primario" : "botao-secundario"} onClick={aoFechar} data-foco="">
+          Fechar
+        </button>
+      </div>
+    </Moldura>
+  );
+}
+
 // Lembretes (sino): frases curtas e genéricas, que a pessoa contextualiza
 // sozinha. A quantidade por semana segue o tempo que ela informou.
 export function LembretesCartao({ lembretes, porSemana, aoAbrir, aoFechar }) {
@@ -374,7 +446,7 @@ export function LembretesCartao({ lembretes, porSemana, aoAbrir, aoFechar }) {
       <p className="cartao-sobre" id="lembretes-rotulo">
         Notificações
       </p>
-      <h2 className="cartao-titulo">Lembretes da sub-trilha</h2>
+      <h2 className="cartao-titulo">Lembretes da trilha</h2>
     </header>
   );
   return (
