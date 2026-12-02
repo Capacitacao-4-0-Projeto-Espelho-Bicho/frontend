@@ -52,6 +52,7 @@ de novo a cada tarefa.
 | POST | `/api/atividades` | gestor, admin | Cria uma atividade prática completa, com questões e alternativas. | `services/atividades.js` |
 | GET | `/api/atividades/{atividade_id}` | usuario, gestor, admin | Mostra uma atividade com questões; pontuações só para gestor/admin. | não usada |
 | POST | `/api/tarefas` | gestor, admin | Cria uma questão de nivelamento (tarefa) com 2 a 5 alternativas. | não usada |
+| GET | `/api/usuarios/me` | usuario, gestor, admin | Dados da conta logada (nome, e-mail, papel) e o perfil de prática, com o tempo. Na branch `feat/random-forest` do back-end. | `services/auth.js` (`context/AuthContext.jsx`: nome e papel; `/admin` só para gestor e admin) |
 | GET | `/api/usuarios/me/competencias` | usuario, gestor, admin | Lista as competências que a pessoa escolheu e a situação do nivelamento de cada uma. | `services/nivelamento.js` |
 | PUT | `/api/usuarios/me/competencias` | usuario, gestor, admin | Substitui a seleção de competências da pessoa. | `services/nivelamento.js` |
 | POST | `/api/usuarios/me/competencias/{competencia_id}/nivelamento` | usuario, gestor, admin | Inicia ou retoma o questionário de nivelamento de uma competência escolhida. | `services/nivelamento.js` (`pages/Nivelamento.jsx`) |
@@ -310,6 +311,21 @@ naquela competência. Chamar de novo devolve o resultado já salvo.
 
 ## Usuários
 
+### GET `/api/usuarios/me`
+Dados da pessoa do token e o perfil de prática do cadastro. Ainda só na branch `feat/random-forest`
+do back-end (não publicada). Nunca devolve a senha.
+
+- **Sem corpo.**
+- **200** `{ "id", "nome", "email", "papel", "perfil": { "ambiente", "tempo", "faixa_tempo", "recursos",
+  "interlocutores", "atualizado_em" } }`. `tempo` vem como foi gravado (`ate_15_min`, `15_a_45_min`,
+  `mais_45_min`); `faixa_tempo` é a faixa do recomendador (1, 2 ou 3; `null` se o valor não tem faixa).
+  `perfil` é `null` para conta sem perfil.
+- **401** token ausente/expirado ou conta inativa
+- **No front:** `AuthContext` busca a conta a cada token. O nome da Home e do admin vem daqui, e `/admin`
+  só abre para `gestor` e `admin` (`RotaProtegida papeis`). Se a rota faltar (back-end antigo, 404) ou a
+  rede falhar, o front segue como antes: nome guardado no cadastro e `/admin` protegido só pelo 403 da API.
+- O tempo muda quando a pessoa troca a faixa em "Quanto tempo você tem agora?" (rotas de recomendação).
+
 ### PATCH `/api/usuarios/{usuario_id}/papel`
 Muda o papel de um usuário. Só admin. Vale na hora, inclusive para tokens já emitidos.
 Nenhuma conta vira admin automaticamente: o primeiro admin é promovido no servidor com
@@ -324,9 +340,6 @@ Nenhuma conta vira admin automaticamente: o primeiro admin é promovido no servi
 
 Útil antes de prometer uma tela. Algumas dessas tabelas já existem no banco, mas sem rota:
 
-- **Perfil da pessoa logada** (`GET /me`): não há rota para nome, e-mail ou papel. O front
-  deduz o nome pelo cadastro ou pelo e-mail e não sabe o papel. Por isso `/admin` abre para
-  qualquer pessoa logada e só o 403 da API protege.
 - **Prioridade das competências escolhidas:** veja o PUT acima.
 - **Editar o perfil de prática** depois do cadastro (`perfil_usuario`; há histórico em `historico_perfil`).
 - **Executar ou responder atividades práticas** (tabelas `execucao`, `execucao_questao`, `resposta_atividade`).

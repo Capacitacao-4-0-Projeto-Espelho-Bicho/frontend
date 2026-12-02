@@ -13,10 +13,8 @@ import "../styles/admin.css";
 
 // Painel admin (mockup "Painel de Controle e Gestão"): cadastra tarefas
 // práticas (POST /api/atividades) e lista as já cadastradas.
-// O back-end ainda não devolve o papel da pessoa logada (sem GET /me, e o
-// login só entrega o token), então a página abre para qualquer pessoa logada
-// e quem não for gestor/admin recebe 403 ao publicar. Quando o papel estiver
-// disponível, esconder a rota de quem não tem permissão.
+// Só gestor e admin chegam aqui: App.jsx protege a rota com o papel de GET /api/usuarios/me.
+// Se a conta não puder ser lida (back-end sem a rota), a página abre e o 403 da API protege.
 
 function iniciais(nome) {
   const partes = nome.trim().split(/\s+/).filter(Boolean);
@@ -26,8 +24,10 @@ function iniciais(nome) {
   return (primeira + ultima).toUpperCase();
 }
 
+const ROTULO_PAPEL = { admin: "Administrador do Sistema", gestor: "Gestor", usuario: "Usuário" };
+
 export default function Admin() {
-  const { nomeCompleto, sair } = useAuth();
+  const { nomeCompleto, papel, sair } = useAuth();
   const tema = useTema();
   const catalogo = useCatalogo();
 
@@ -83,7 +83,7 @@ export default function Admin() {
             </span>
             <div>
               <p className="admin-nome">{nomeCompleto}</p>
-              <p className="admin-papel">Administrador do Sistema</p>
+              <p className="admin-papel">{ROTULO_PAPEL[papel] ?? "Painel de gestão"}</p>
             </div>
           </div>
           <div className="admin-topo-acoes">

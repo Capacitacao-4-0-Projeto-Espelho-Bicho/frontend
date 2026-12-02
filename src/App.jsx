@@ -44,11 +44,11 @@ export default function App() {
           </RotaProtegida>
         }
       />
-      {/* Painel admin (mockup "Painel de Controle e Gestão"): ainda sem checagem de papel no front */}
+      {/* Painel admin (mockup "Painel de Controle e Gestão"): só gestor e admin (papel de GET /api/usuarios/me) */}
       <Route
         path="/admin"
         element={
-          <RotaProtegida>
+          <RotaProtegida papeis={["gestor", "admin"]}>
             <Admin />
           </RotaProtegida>
         }

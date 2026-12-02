@@ -7,8 +7,9 @@ const AuthContext = createContext(null);
 const EMAIL_KEY = "usuario_email";
 const NOME_KEY = (email) => `usuario_nome:${email}`;
 
-// O login devolve só o token (com o id no "sub"), sem o nome. O cadastro
-// devolve o nome, então guardamos ele por e-mail para mostrar na Home.
+// O nome vem de GET /api/usuarios/me. Ele também fica guardado por e-mail (o cadastro
+// já guardava): assim a Home mostra o nome certo antes da resposta e com um back-end
+// que ainda não tem a rota.
 function lerNome(email) {
   try {
     return email ? localStorage.getItem(NOME_KEY(email)) : null;
@@ -42,11 +43,10 @@ function gravarEmail(email) {
   }
 }
 
-// O login devolve só o access_token. Se o JWT trouxer nome ou e-mail no
-// payload, usamos; senão, o e-mail digitado no login. Quando o backend
-// tiver uma rota de perfil (ex.: GET /api/auth/me), trocar por ela.
-function nomeParaExibir(token, email) {
-  const salvo = lerNome(email);
+// Sem o nome de GET /api/usuarios/me nem um guardado, usa o JWT (se trouxer nome ou e-mail)
+// ou o e-mail digitado no login.
+function nomeParaExibir(token, email, nomeDaConta) {
+  const salvo = nomeDaConta || lerNome(email);
   if (salvo) return salvo.split(" ")[0];
   const p = lerPayload(token || "");
   const sub = typeof p.sub === "string" ? p.sub : "";
@@ -66,6 +66,28 @@ export function AuthProvider({ children }) {
   const [escolhas, setEscolhas] = useState({ token: null, lista: null });
   // null = ainda não sabemos; [] = ainda não escolheu (vai para /competencias)
   const competenciasEscolhidas = escolhas.token === token ? escolhas.lista : null;
+
+  // Conta logada (GET /api/usuarios/me): nome, papel e perfil de prática. Também presa ao token.
+  // estado: "carregando" | "ok" | "erro" (rede, ou back-end sem a rota: o front segue como antes)
+  const [conta, setConta] = useState({ token: null, usuario: null, estado: "carregando" });
+  useEffect(() => {
+    if (!token) return undefined;
+    let ativo = true;
+    const vale = () => ativo && getToken() === token;
+    authService.meuUsuario().then(
+      (usuario) => {
+        if (!vale()) return;
+        setConta({ token, usuario, estado: "ok" });
+        lembrarNome(lerEmail(), usuario?.nome);
+      },
+      () => vale() && setConta({ token, usuario: null, estado: "erro" })
+    );
+    return () => {
+      ativo = false;
+    };
+  }, [token]);
+  const usuario = conta.token === token ? conta.usuario : null;
+  const usuarioEstado = !token ? "sem-sessao" : conta.token === token ? conta.estado : "carregando";
 
   // Não lança erro: sem resposta, devolve null e a pessoa segue para a Home.
   // Chamadas ao mesmo tempo (RotaProtegida e a trilha da Home) dividem uma
@@ -141,9 +163,9 @@ export function AuthProvider({ children }) {
     return () => window.removeEventListener(SESSAO_EXPIRADA, aoExpirar);
   }, [sair]);
 
-  const nome = useMemo(() => nomeParaExibir(token, email), [token, email]);
-  // nome completo guardado no cadastro; sem ele, cai no nome curto
-  const nomeCompleto = useMemo(() => lerNome(email) || nome, [email, nome]);
+  const nome = useMemo(() => nomeParaExibir(token, email, usuario?.nome), [token, email, usuario]);
+  // nome completo da conta (ou o guardado no cadastro); sem ele, cai no nome curto
+  const nomeCompleto = useMemo(() => usuario?.nome || lerNome(email) || nome, [usuario, email, nome]);
 
   return (
     <AuthContext.Provider
@@ -152,6 +174,9 @@ export function AuthProvider({ children }) {
         autenticado: Boolean(token),
         nome,
         nomeCompleto,
+        usuario,
+        usuarioEstado,
+        papel: usuario?.papel ?? null,
         sessaoExpirada,
         entrar,
         sair,
