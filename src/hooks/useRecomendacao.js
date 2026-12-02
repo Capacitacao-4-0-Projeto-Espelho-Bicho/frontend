@@ -37,7 +37,7 @@ function nivelDeTeste() {
   return [1, 2, 3, 4].includes(n) ? n : null;
 }
 
-export function useRecomendacao(trilha) {
+export function useRecomendacao(trilha, token) {
   const [tempo, setTempo] = useState(lerTempo);
   const [nivelTeste] = useState(nivelDeTeste);
   const [fechadas, setFechadas] = useState({}); // id da sub-trilha -> códigos das tarefas fechadas, na ordem
@@ -49,7 +49,7 @@ export function useRecomendacao(trilha) {
     setFechadas({});
     setVistas({});
     setAjustes({});
-  }, [trilhaId]);
+  }, [token, trilhaId, trilha?.nivelOrigem]);
 
   const nivel = nivelTeste ?? trilha?.nivelOrigem ?? 1;
 

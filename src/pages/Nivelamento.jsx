@@ -1,3 +1,4 @@
+import { registrarSinalEngajamento } from "../services/engajamento";
 import { useEffect, useRef, useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
@@ -145,6 +146,7 @@ export default function Nivelamento() {
       setDirecao("avancar");
       setIndice(semResposta >= 0 ? semResposta : lista.length - 1);
       setFase("questoes");
+      registrarSinalEngajamento("nivelamento_iniciado", {}, competenciaId);
       registrarEvento("nivelamento_aberto", {
         competencia: competenciaId,
         retomado: Object.keys(salvas).length > 0,
@@ -218,6 +220,7 @@ export default function Nivelamento() {
         avaliacao_id: final.avaliacao_id,
         nivel: final.nivel,
       });
+      registrarSinalEngajamento("nivelamento_concluido", {}, competenciaId);
       registrarEvento("nivelamento_concluido", {
         competencia: competenciaId,
         nivel: final.nivel?.id,

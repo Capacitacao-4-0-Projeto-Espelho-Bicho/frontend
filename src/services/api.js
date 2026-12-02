@@ -15,6 +15,16 @@ export function setToken(token) {
   else localStorage.removeItem(TOKEN_KEY);
 }
 
+export function lerPayload(token) {
+  try {
+    const parte = token.split(".")[1];
+    const json = atob(parte.replace(/-/g, "+").replace(/_/g, "/"));
+    return JSON.parse(decodeURIComponent(escape(json)));
+  } catch {
+    return {};
+  }
+}
+
 export class ApiError extends Error {
   constructor(message, status, body) {
     super(message);
@@ -45,12 +55,10 @@ const TEMPO_LIMITE = 90_000;
 const AVISO_DEMORA = 4_000;
 const ACORDANDO = new Set([502, 503, 504]);
 
-export async function request(path, { method = "GET", body, auth = false, aoDemorar } = {}) {
+export async function request(path, { method = "GET", body, auth = false, aoDemorar, keepalive = false } = {}) {
   const headers = { "Content-Type": "application/json" };
-  if (auth) {
-    const token = getToken();
-    if (token) headers.Authorization = `Bearer ${token}`;
-  }
+  const token = auth ? getToken() : null;
+  if (token) headers.Authorization = `Bearer ${token}`;
 
   const controle = new AbortController();
   const limite = setTimeout(() => controle.abort(), TEMPO_LIMITE);
@@ -65,6 +73,7 @@ export async function request(path, { method = "GET", body, auth = false, aoDemo
           headers,
           body: body ? JSON.stringify(body) : undefined,
           signal: controle.signal,
+          keepalive,
         });
       } catch (erro) {
         if (erro.name === "AbortError") {
@@ -85,8 +94,10 @@ export async function request(path, { method = "GET", body, auth = false, aoDemo
         // que o Flask-JWT devolve) significam sessão perdida, não "senha errada".
         // Esse caso vem antes da mensagem do corpo, que o Flask-JWT manda em inglês.
         if (auth && (resposta.status === 401 || resposta.status === 422)) {
-          setToken(null);
-          window.dispatchEvent(new Event(SESSAO_EXPIRADA));
+          if (getToken() === token) {
+            setToken(null);
+            window.dispatchEvent(new Event(SESSAO_EXPIRADA));
+          }
           throw new ApiError("Sua sessão expirou. Entre novamente.", resposta.status, dados);
         }
         throw new ApiError(extrairMensagem(dados, resposta.status), resposta.status, dados);

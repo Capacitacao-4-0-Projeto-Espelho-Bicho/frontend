@@ -1,3 +1,4 @@
+import { registrarSinalEngajamento } from "../services/engajamento";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
@@ -213,6 +214,7 @@ export default function Competencias() {
       const lista = await salvarCompetenciasEscolhidas(ordem.slice(0, ENVIADAS), {
         aoDemorar: () => setDemorando(true),
       });
+      registrarSinalEngajamento("competencias_salvas");
       // A próxima tela é o nivelamento da trilha (a prioridade 1), no mesmo
       // layout. Se ele já foi feito (a pessoa voltou a uma competência que já
       // tinha escolhido), o cérebro do painel voa direto até o logo da Home.

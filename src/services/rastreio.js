@@ -1,8 +1,7 @@
 // Feedback implícito (reunião de 14/10): o uso da interface já diz se a
 // pessoa está engajada, sem precisar perguntar o tempo todo.
-// Por enquanto os eventos ficam só na memória desta aba (e no console em
-// desenvolvimento). Quando a equipe escolher a ferramenta (Firebase
-// Analytics ou uma rota no back-end), basta trocar o corpo de enviar().
+// Estes diagnósticos ficam na aba. Os eventos usados pelo produto passam
+// pelo serviço de engajamento e seguem o contrato da API.
 
 const eventos = [];
 

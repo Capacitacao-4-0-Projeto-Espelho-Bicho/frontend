@@ -1,3 +1,5 @@
+import { useEngajamento } from "../hooks/useEngajamento";
+import { useTempoTrilha } from "../hooks/useTempoTrilha";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
@@ -66,7 +68,7 @@ function ItemMenu({ item, atual, onEmBreve }) {
 }
 
 export default function Home() {
-  const { nome, sair: encerrar } = useAuth();
+  const { nome, token, sair: encerrar } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [params, setParams] = useSearchParams();
@@ -81,7 +83,7 @@ export default function Home() {
   const { trilha: trilhaBase, nivelamento, demorando, erro, recarregar } = useTrilha();
   // As sub-trilhas com recomendação (competência 3) trocam o modelo de tarefas pelas
   // tarefas que o random forest indica para o nível e o tempo da pessoa (hooks/useRecomendacao.js).
-  const rec = useRecomendacao(trilhaBase);
+  const rec = useRecomendacao(trilhaBase, token);
   const trilha = rec.trilha;
   // Convite para o nivelamento enquanto ele não estiver concluído (a pessoa
   // escolheu "Fazer depois" ou parou no meio). Some nesta aba se a API disse
@@ -100,7 +102,7 @@ export default function Home() {
   const [desfazer, setDesfazer] = useState(null); // ação opcional do aviso
   const [rolou, setRolou] = useState(false);
   const [menuAberto, setMenuAberto] = useState(false);
-  // Progresso (só na memória): sub-trilhas antes de `subAtual` estão fechadas.
+  // Progresso na tela: sub-trilhas antes de `subAtual` estão fechadas.
   const [subAtual, setSubAtual] = useState(0);
   const [feitas, setFeitas] = useState({}); // id da sub-trilha -> nº de tarefas concluídas
   const [recusas, setRecusas] = useState({}); // id da sub-trilha -> { índice da tarefa -> nº de recusas }
@@ -115,7 +117,7 @@ export default function Home() {
   const fecharCartao = useCallback(() => setCartao(null), []);
   const tituloRef = useRef(null);
 
-  // outra competência (ou outro nível de partida): o progresso recomeça
+  // O progresso é separado por conta, competência e nível de origem.
   const trilhaId = trilha?.id;
   useEffect(() => {
     setSubAtual(0);
@@ -123,11 +125,32 @@ export default function Home() {
     setRecusas({});
     setTarefa(null);
     setCartao(null);
-  }, [trilhaId]);
+  }, [token, trilhaId, trilha?.nivelOrigem]);
 
+  const engajamento = useEngajamento(token, trilhaBase, rec.restaurar, setFeitas, setSubAtual);
+  useTempoTrilha(
+    engajamento.habilitado && !engajamento.carregando && visao === "trilha",
+    engajamento.registrar,
+  );
   const subtrilhas = trilha?.subtrilhas ?? [];
   const totalSubs = subtrilhas.length;
   const trilhaConcluida = Boolean(trilha) && subAtual >= totalSubs;
+
+  const subRetomada = subtrilhas[subAtual];
+  const etapaRetomada = subRetomada?.etapas[feitas[subRetomada.id] ?? 0];
+  const podeRetomar = engajamento.habilitado && Boolean(etapaRetomada)
+    && (subAtual > 0 || Boolean(feitas[subRetomada?.id]));
+  const [retomadaDispensada, setRetomadaDispensada] = useState(null);
+  const chaveRetomada = podeRetomar
+    ? JSON.stringify([token, trilhaId, trilha.nivelOrigem, subRetomada.id, etapaRetomada.id])
+    : null;
+  const mostrada = useRef(null);
+  const dadosRetomada = podeRetomar ? {
+    incentivo_id: "retomar_trilha",
+    variante: "proxima_etapa",
+    subtrilha_ref: String(subRetomada.id),
+    etapa_ref: String(etapaRetomada.id),
+  } : null;
 
   // Sub-trilha aberta: vem da URL e só vale se existir e já estiver liberada
   const idNaUrl = params.get("subtrilha");
@@ -135,11 +158,20 @@ export default function Home() {
   const subAberta = indiceNaUrl >= 0 && indiceNaUrl <= subAtual ? indiceNaUrl : null;
   const sub = subAberta != null ? subtrilhas[subAberta] : null;
 
-  // URL com sub-trilha inexistente ou ainda bloqueada (ex.: recarregou a página
-  // e o progresso, que fica só na memória, voltou ao começo): fica na trilha
+  const exibirRetomada = Boolean(chaveRetomada && chaveRetomada !== retomadaDispensada
+    && !engajamento.carregando && visao === "trilha" && sub == null && !tarefa);
   useEffect(() => {
-    if (trilha && idNaUrl != null && subAberta == null) setParams({}, { replace: true });
-  }, [trilha, idNaUrl, subAberta, setParams]);
+    if (!exibirRetomada || mostrada.current === chaveRetomada) return;
+    mostrada.current = chaveRetomada;
+    engajamento.registrar("incentivo_exibido", dadosRetomada);
+  }, [exibirRetomada, chaveRetomada, dadosRetomada, engajamento.registrar]);
+
+  // Valida a URL após consultar quais sub-trilhas estão liberadas.
+  useEffect(() => {
+    if (!engajamento.carregando && trilha && idNaUrl != null && subAberta == null) {
+      setParams({}, { replace: true });
+    }
+  }, [engajamento.carregando, trilha, idNaUrl, subAberta, setParams]);
 
   // Troca de nível (botões, menu ou "voltar" do navegador): topo da página e
   // foco no título. Ao sair da sub-trilha, fecha o que era dela.
@@ -271,11 +303,29 @@ export default function Home() {
 
   // "Começar etapa" no cartão abre a tela de tarefa no lugar da trilha
   function aoComecar({ reduzida }) {
+    engajamento.registrar("etapa_iniciada", referenciaEtapa(sub, cartao.indice));
     setTarefa({ indice: cartao.indice, reduzida });
     setCartao(null);
   }
 
-  // "Retomar" na aba Atividades: a tarefa atual da sub-trilha atual (ou a medalha / o troféu)
+  function referenciaEtapa(subtrilha, indice) {
+    const etapa = subtrilha.etapas[indice];
+    return {
+      subtrilha_ref: String(subtrilha.id),
+      etapa_ref: String(etapa.id),
+      etapa_indice: indice,
+    };
+  }
+
+  function escolherTempoDisponivel(faixa) {
+    rec.escolherTempo(faixa);
+    engajamento.registrar("tempo_disponivel_selecionado", {
+      subtrilha_ref: String(sub.id),
+      faixa,
+    });
+  }
+
+  // Abre a próxima tarefa, a medalha ou o troféu da trilha.
   function abrirEtapaAtual() {
     setVisao("trilha");
     if (trilhaConcluida) {
@@ -286,7 +336,10 @@ export default function Home() {
     entrar(subAtual);
     const k = feitasDe(subAtual);
     if (k >= subtrilhas[subAtual].etapas.length) setCartao("trofeu");
-    else setTarefa({ indice: k, reduzida: false });
+    else {
+      engajamento.registrar("etapa_iniciada", referenciaEtapa(subtrilhas[subAtual], k));
+      setTarefa({ indice: k, reduzida: false });
+    }
   }
 
   function marcarFeitas(id, n) {
@@ -302,6 +355,7 @@ export default function Home() {
     setTarefa(null);
     setVisao("trilha");
     marcarFeitas(sub.id, indice + 1);
+    engajamento.salvar("etapa_concluida", referenciaEtapa(sub, indice));
     avisar(
       indice + 1 < total
         ? `Tarefa ${indice + 1} concluída. Próxima: ${sub.etapas[indice + 1].tipo}.`
@@ -323,6 +377,7 @@ export default function Home() {
     registrarEvento("etapa_nao_feita", { subtrilha: sub.id, etapa: sub.etapas[indice].id });
     setTarefa(null);
     contarRecusa(sub.id, indice);
+    engajamento.registrar("etapa_adiada", referenciaEtapa(sub, indice));
     setCartao({ indice, estado: "atual" });
   }
 
@@ -333,12 +388,14 @@ export default function Home() {
       rec.fechar(sub.id, indice, codigo);
       setCartao(null);
       marcarFeitas(sub.id, indice + 1);
+      engajamento.salvar("etapa_pulada", referenciaEtapa(sub, indice));
       avisar("Tarefa pulada por agora. O motivo fica registrado.");
       return;
     }
     contarRecusa(sub.id, indice);
     // o recomendador troca a tarefa: "tempo" vai para uma faixa mais curta, "dificil" para um nível abaixo
     rec.recusar(sub.id, indice, codigo, motivo);
+    engajamento.registrar("etapa_recusada", { ...referenciaEtapa(sub, indice), motivo });
   }
 
   // Reiniciar apaga o progresso da sub-trilha aberta, então o aviso oferece desfazer
@@ -349,6 +406,7 @@ export default function Home() {
     setCartao(null);
     marcarFeitas(id, 0);
     setRecusas((r) => ({ ...r, [id]: {} }));
+    const reinicioId = engajamento.salvar("subtrilha_reiniciada", { subtrilha_ref: String(id) });
     registrarEvento("missao_refeita", { subtrilha: id, contexto });
     avisar(
       contexto === "outro"
@@ -358,6 +416,9 @@ export default function Home() {
         marcarFeitas(id, antes.feitas || 0);
         rec.restaurar(id, antesRec);
         setRecusas((r) => ({ ...r, [id]: antes.recusas || {} }));
+        if (reinicioId) {
+          engajamento.salvar("reinicio_desfeito", { subtrilha_ref: String(id), reinicio_id: reinicioId });
+        }
         registrarEvento("missao_refeita_desfeita", { subtrilha: id, contexto });
         avisar("Progresso da sub-trilha restaurado.");
       }
@@ -370,6 +431,7 @@ export default function Home() {
     const i = subAberta;
     registrarEvento("subtrilha_fechada", { subtrilha: sub.id, indice: i });
     setSubAtual(i + 1);
+    engajamento.salvar("subtrilha_concluida", { subtrilha_ref: String(sub.id) });
     setCartao(null);
     sairParaTrilha();
     avisar(
@@ -486,6 +548,25 @@ export default function Home() {
                 </button>
               </p>
             )}
+            {exibirRetomada && (
+              <p className="home-nivelamento">
+                <span>Próxima tarefa: {etapaRetomada.tipo}{Number(etapaRetomada.duracao) > 0
+                  ? ` (cerca de ${etapaRetomada.duracao} min)`
+                  : ""}.</span>
+                <button type="button" className="home-nivelamento-acao" onClick={() => {
+                  engajamento.registrar("incentivo_aceito", dadosRetomada);
+                  abrirEtapaAtual();
+                }}>
+                  Continuar de onde parei
+                </button>
+                <button type="button" className="home-nivelamento-acao" onClick={() => {
+                  engajamento.registrar("incentivo_dispensado", dadosRetomada);
+                  setRetomadaDispensada(chaveRetomada);
+                }}>
+                  Dispensar
+                </button>
+              </p>
+            )}
             {trilha.provisoria && (
               <p className="home-nota">
                 Esta competência ainda não tem habilidades cadastradas, então as sub-trilhas são provisórias.
@@ -563,7 +644,7 @@ export default function Home() {
               {textoNiveis(sub)}. São {total} tarefas curtas, e a medalha fecha a sub-trilha.
               <span className="so-desktop"> Toque no nó ativo para ver a próxima tarefa.</span>
             </p>
-            {sub.recomendada && <TempoAgora tempo={rec.tempo} aoEscolher={rec.escolherTempo} />}
+            {sub.recomendada && <TempoAgora tempo={rec.tempo} aoEscolher={escolherTempoDisponivel} />}
             <div className="home-progresso subtrilha-progresso" aria-label="Seu progresso na sub-trilha">
               <span className="progresso-trilho-home" aria-hidden="true">
                 <span style={{ transform: `scaleX(${Math.max(etapaAtual / total, 0.02)})` }} />
@@ -620,6 +701,8 @@ export default function Home() {
     );
   } else if (!trilha) {
     principal = carregamento;
+  } else if (engajamento.carregando) {
+    principal = <p role="status">Carregando seu progresso…</p>;
   } else if (visao === "atividades") {
     principal = (
       <PainelAtividades
@@ -740,6 +823,7 @@ export default function Home() {
       />
 
       <main className="home-conteudo" id="conteudo" tabIndex={-1}>
+        {engajamento.erro && <p role="status" className="home-nota">{engajamento.erro}</p>}
         {principal}
 
         <footer className="home-rodape">© 2026 Capacitação 4.0</footer>

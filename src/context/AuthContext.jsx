@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, useCallback, useEffect, useMemo, useRef } from "react";
-import { getToken, setToken, SESSAO_EXPIRADA } from "../services/api";
+import { getToken, lerPayload, setToken, SESSAO_EXPIRADA } from "../services/api";
 import * as authService from "../services/auth";
 import * as nivelamento from "../services/nivelamento";
 
@@ -45,16 +45,6 @@ function gravarEmail(email) {
 // O login devolve só o access_token. Se o JWT trouxer nome ou e-mail no
 // payload, usamos; senão, o e-mail digitado no login. Quando o backend
 // tiver uma rota de perfil (ex.: GET /api/auth/me), trocar por ela.
-function lerPayload(token) {
-  try {
-    const parte = token.split(".")[1];
-    const json = atob(parte.replace(/-/g, "+").replace(/_/g, "/"));
-    return JSON.parse(decodeURIComponent(escape(json)));
-  } catch {
-    return {};
-  }
-}
-
 function nomeParaExibir(token, email) {
   const salvo = lerNome(email);
   if (salvo) return salvo.split(" ")[0];
