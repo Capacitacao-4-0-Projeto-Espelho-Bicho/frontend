@@ -312,8 +312,8 @@ export default function Home() {
 
   function aoClicarEtapa(etapa, estado) {
     registrarEvento("etapa_aberta", { subtrilha: sub.id, etapa: etapa.id, estado });
-    // a tarefa foi escolhida pelo recomendador: guarda de onde veio a escolha
-    if (etapa.recomendacao && estado === "atual") {
+    if (etapa.recomendacaoId && estado === "atual") {
+      registrarVisualizacaoOferta(etapa);
       registrarEvento("recomendacao", { subtrilha: sub.id, tarefa: etapa.codigo, ...etapa.recomendacao });
     }
     setCartao({ indice: sub.etapas.indexOf(etapa), estado });
@@ -321,9 +321,22 @@ export default function Home() {
 
   // "Começar etapa" no cartão abre a tela de tarefa no lugar da trilha
   function aoComecar({ reduzida }) {
-    engajamento.registrar("etapa_iniciada", referenciaEtapa(sub, cartao.indice));
+    registrarInicioEtapa(sub, cartao.indice);
     setTarefa({ indice: cartao.indice, reduzida });
     setCartao(null);
+  }
+
+  function registrarVisualizacaoOferta(etapa) {
+    if (etapa.recomendacaoId) {
+      engajamento.registrar("oferta_visualizada", { recomendacao_id: etapa.recomendacaoId });
+    }
+  }
+
+  function registrarInicioEtapa(subtrilha, indice) {
+    const dados = referenciaEtapa(subtrilha, indice);
+    const recomendacaoId = subtrilha.etapas[indice].recomendacaoId;
+    if (recomendacaoId) dados.recomendacao_id = recomendacaoId;
+    engajamento.registrar("etapa_iniciada", dados);
   }
 
   function referenciaEtapa(subtrilha, indice) {
@@ -355,7 +368,8 @@ export default function Home() {
     const k = feitasDe(subAtual);
     if (k >= subtrilhas[subAtual].etapas.length) setCartao("trofeu");
     else {
-      engajamento.registrar("etapa_iniciada", referenciaEtapa(subtrilhas[subAtual], k));
+      registrarVisualizacaoOferta(subtrilhas[subAtual].etapas[k]);
+      registrarInicioEtapa(subtrilhas[subAtual], k);
       setTarefa({ indice: k, reduzida: false });
     }
   }
