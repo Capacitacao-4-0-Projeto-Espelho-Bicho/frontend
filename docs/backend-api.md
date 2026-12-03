@@ -343,8 +343,9 @@ Nenhuma conta vira admin automaticamente: o primeiro admin é promovido no servi
 - **Prioridade das competências escolhidas:** veja o PUT acima.
 - **Editar o perfil de prática** depois do cadastro (`perfil_usuario`; há histórico em `historico_perfil`).
 - **Executar ou responder atividades práticas** (tabelas `execucao`, `execucao_questao`, `resposta_atividade`).
-- **Recomendações** (tabelas `recomendacao`, `atividade_embedding`), **feedback de atividade**
-  (`feedback_atividade`), **trilhas** (`trilha`) e **progresso** para leitura (`progresso_usuario`
+- **Recomendações** fora das tarefas por sub-trilha (`atividade_embedding`; as tarefas gravadas em `recomendacao` já têm
+  rotas: ver `recomendacao-tarefas.md`), **feedback de atividade** para leitura (`feedback_atividade`),
+  **trilhas** (`trilha`) e **progresso** para leitura (`progresso_usuario`
   é gravado pela conclusão do nivelamento, mas não tem rota de consulta).
 - **Reavaliação** de uma competência já nivelada (o banco tem o tipo `reavaliacao`, mas nenhuma rota abre uma).
 - Recuperação de senha, refresh de token, login social, notificações, histórico, busca.

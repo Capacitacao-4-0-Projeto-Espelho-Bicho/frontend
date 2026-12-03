@@ -16,11 +16,14 @@ ligado ao app nem ao back-end.** Experimento no commit `bab7771`, branch `worktr
 `feat/random-forest` do back-end). Nada da recomendação fica só no navegador: a mesma conta vê as mesmas tarefas e o mesmo
 progresso depois de recarregar e em outro aparelho. As demais competências continuam com o modelo de `data/trilhas.js`.
 
-- **Rotas:** `POST /api/usuarios/me/competencias/{id}/recomendacoes` (busca; grava as vagas que faltam),
+- **Rotas:** `GET /api/usuarios/me/competencias/{id}/recomendacoes` (só lê as tarefas gravadas; traz `desatualizada`),
+  `POST /api/usuarios/me/competencias/{id}/recomendacoes` (busca; grava as vagas que faltam),
   `PATCH /api/usuarios/me/recomendacoes/{id}` (`concluida` com respostas, utilidade e duração; `pulada`; `recusada` com motivo),
   `POST /api/usuarios/me/habilidades/{id}/recomendacoes/refazer` e `.../desfazer`. Cada uma devolve a sub-trilha atualizada.
 - **Código:** `src/services/recomendador.js` (cliente da API e conversões para o formato de etapa), `src/hooks/useRecomendacao.js`
-  (carrega ao abrir a Home e aplica as respostas), `Home.jsx` (aplica o progresso salvo e chama as ações). Testes:
+  (carrega ao abrir a Home e aplica as respostas). Ao abrir, `carregarRecomendacoes` chama o GET e só chama o POST quando
+  `desatualizada` é true (primeiro acesso, vaga vazia com tarefa disponível, ou nível/tempo diferentes dos usados na escolha,
+  como depois do nivelamento) ou quando o back-end ainda não tem o GET (405). Trocar o tempo continua no POST; `Home.jsx` (aplica o progresso salvo e chama as ações). Testes:
   `node --test tests/recomendador.test.mjs`.
 - **Tempo:** vem do perfil (`perfil_usuario.tempo`, do cadastro). O back-end converte `ate_15_min` → 1, `15_a_45_min` → 2,
   `mais_45_min` → 3. "Quanto tempo você tem agora?" (`TempoAgora.jsx`) manda `tempo` e o back-end grava a faixa no perfil.

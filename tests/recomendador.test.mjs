@@ -210,3 +210,57 @@ describe("fila de conclusões", () => {
     assert.ok(memoria.has(CHAVE));
   });
 });
+
+describe("carregar ao abrir a Home (GET antes do POST)", () => {
+  const ROTA = "/api/usuarios/me/competencias/3/recomendacoes";
+  let chamadas;
+  let respostas;
+
+  beforeEach(() => {
+    memoria.clear();
+    api.setToken("x.e30.y");
+    chamadas = [];
+    respostas = [];
+    globalThis.window = { dispatchEvent: () => {} };
+    globalThis.Event = class {};
+    globalThis.fetch = async (url, opcoes) => {
+      chamadas.push({ url, metodo: opcoes.method, corpo: opcoes.body === undefined ? undefined : JSON.parse(opcoes.body) });
+      const proxima = respostas.shift();
+      return { ok: proxima.status < 400, status: proxima.status, json: async () => proxima.corpo };
+    };
+  });
+
+  const lido = (desatualizada) => ({ competencia_id: 3, tempo: 2, desatualizada, habilidades: [sub(11, [tarefaApi(1, "CRI-H2-T01")])] });
+
+  test("tarefas já gravadas: só o GET, sem corpo e sem gravar", async () => {
+    respostas.push({ status: 200, corpo: lido(false) });
+    const resposta = await r.carregarRecomendacoes(3, {});
+    assert.deepEqual(resposta, lido(false));
+    assert.deepEqual(chamadas, [{ url: ROTA, metodo: "GET", corpo: undefined }]);
+  });
+
+  test("primeiro acesso ou tarefas vencidas: GET e depois POST, que grava", async () => {
+    const gravado = { competencia_id: 3, tempo: 2, habilidades: [sub(11, [tarefaApi(2, "CRI-H2-T02")])] };
+    respostas.push({ status: 200, corpo: lido(true) }, { status: 200, corpo: gravado });
+    assert.deepEqual(await r.carregarRecomendacoes(3, {}), gravado);
+    assert.deepEqual(chamadas.map((c) => [c.metodo, c.url, c.corpo]), [["GET", ROTA, undefined], ["POST", ROTA, {}]]);
+  });
+
+  test("back-end sem o GET (405) segue pelo POST", async () => {
+    respostas.push({ status: 405, corpo: null }, { status: 200, corpo: { habilidades: [] } });
+    assert.deepEqual(await r.carregarRecomendacoes(3, {}), { habilidades: [] });
+    assert.deepEqual(chamadas.map((c) => c.metodo), ["GET", "POST"]);
+  });
+
+  test("outro erro do GET não chama o POST", async () => {
+    respostas.push({ status: 404, corpo: { error: "Competência não selecionada pelo usuário." } });
+    await assert.rejects(r.carregarRecomendacoes(3, {}), (e) => e.status === 404);
+    assert.equal(chamadas.length, 1);
+  });
+
+  test("nível de teste vai na query do GET e no corpo do POST", async () => {
+    respostas.push({ status: 200, corpo: lido(true) }, { status: 200, corpo: lido(false) });
+    await r.carregarRecomendacoes(3, { nivel: 4 });
+    assert.deepEqual(chamadas.map((c) => [c.url, c.corpo]), [[`${ROTA}?nivel=4`, undefined], [ROTA, { nivel: 4 }]]);
+  });
+});

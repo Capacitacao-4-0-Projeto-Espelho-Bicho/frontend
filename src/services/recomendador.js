@@ -27,8 +27,26 @@ export const TEMPO_PADRAO = 2;
 const chamar = (method, caminho, corpo = {}) =>
   request(`/api/usuarios/me/${caminho}`, { method, body: corpo, auth: true });
 
+// POST: escolhe e grava as tarefas que faltam (ou que venceram) e devolve todas. Também é por
+// aqui que a pessoa troca a faixa de tempo (`corpo.tempo`).
 export function buscarRecomendacoes(competenciaId, corpo) {
   return chamar("POST", `competencias/${competenciaId}/recomendacoes`, corpo);
+}
+
+// Ao abrir a Home: primeiro só lê (GET, não grava nada). O POST só é chamado quando o back-end
+// diz que as tarefas gravadas estão `desatualizada`s: primeiro acesso (nada gravado ainda), vaga
+// vazia que já tem tarefa, ou nível/tempo diferentes dos usados na escolha (depois do
+// nivelamento, por exemplo). `corpo.nivel` (só no desenvolvimento) vai na query string.
+export async function carregarRecomendacoes(competenciaId, corpo = {}) {
+  const query = corpo.nivel ? `?nivel=${encodeURIComponent(corpo.nivel)}` : "";
+  try {
+    const lido = await request(`/api/usuarios/me/competencias/${competenciaId}/recomendacoes${query}`, { auth: true });
+    if (lido?.desatualizada === false) return lido;
+  } catch (erro) {
+    // back-end anterior, sem o GET (405): segue pelo POST como antes
+    if (erro.status !== 405) throw erro;
+  }
+  return buscarRecomendacoes(competenciaId, corpo);
 }
 
 // decisao: { status: "concluida", respostas, utilidade, duracao_seg } | { status: "pulada" }

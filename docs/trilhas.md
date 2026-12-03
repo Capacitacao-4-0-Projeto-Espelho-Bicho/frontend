@@ -66,7 +66,8 @@ Trilha  = 1 competência (soft skill) escolhida pela pessoa
 
 > **Exceção (competência 3, Criatividade):** as sub-trilhas das habilidades 11 a 16 não usam o modelo abaixo. O hook
 > `useRecomendacao` (chamado pela Home) troca as `etapas` pelas 3 tarefas que o back-end escolheu **e gravou** para a pessoa
-> (`POST /api/usuarios/me/competencias/{id}/recomendacoes`, tabela `recomendacao`). Essas etapas têm `codigo`, `recomendacaoId`,
+> (`GET /api/usuarios/me/competencias/{id}/recomendacoes` para ler; o `POST` da mesma rota grava no primeiro acesso ou
+> quando as tarefas venceram; tabela `recomendacao`). Essas etapas têm `codigo`, `recomendacaoId`,
 > `questoes` (múltipla escolha) e `reduzida: null`, e a sub-trilha ganha `recomendada: true`. O progresso delas (concluídas,
 > puladas, recusadas, rodadas de "refazer") também vem do banco, então sobrevive a recarregar e vale em outro aparelho. Ver
 > `recomendacao-tarefas.md` ("Aplicado no front").

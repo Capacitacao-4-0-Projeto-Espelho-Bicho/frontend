@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   aplicarRecomendacoes,
   buscarRecomendacoes,
+  carregarRecomendacoes,
   concluirRecomendacao,
   decidirRecomendacao,
   desfazerRefazer,
@@ -48,7 +49,8 @@ export function useRecomendacao(trilha, token) {
     const vale = () => ativa && minha === carga.current;
     (async () => {
       await enviarPendentes(extra); // antes da busca, para a tarefa feita já contar
-      return buscarRecomendacoes(trilha.id, extra);
+      // lê as tarefas gravadas (GET) e só grava (POST) no primeiro acesso ou se venceram
+      return carregarRecomendacoes(trilha.id, extra);
     })()
       .then((r) => {
         if (!vale()) return;
