@@ -138,7 +138,7 @@ export default function Home() {
     setInicialAplicado(inicial);
   }, [inicial]);
 
-  const engajamento = useEngajamento(token, trilhaBase, setFeitas, setSubAtual);
+  const engajamento = useEngajamento(token, trilhaBase, setFeitas, setSubAtual, !rec.carregando && !inicial);
   const carregandoProgresso = engajamento.carregando || rec.carregando || Boolean(inicial && inicialAplicado !== inicial);
   useTempoTrilha(
     engajamento.habilitado && !carregandoProgresso && visao === "trilha",
@@ -387,7 +387,9 @@ export default function Home() {
     const { id } = sub;
     const total = sub.etapas.length;
     if (tempo) setTempoDia(tempo);
-    rec.concluir(sub.etapas[indice], dados).catch((e) => {
+    rec.concluir(sub.etapas[indice], dados).then(() => {
+      engajamento.salvar("etapa_concluida", referenciaEtapa(sub, indice));
+    }).catch((e) => {
       if (e.guardada) {
         avisar("Suas respostas ficaram guardadas neste navegador e serão enviadas quando você abrir a trilha de novo.");
         return;
@@ -398,7 +400,6 @@ export default function Home() {
     setTarefa(null);
     setVisao("trilha");
     marcarFeitas(sub.id, indice + 1);
-    engajamento.salvar("etapa_concluida", referenciaEtapa(sub, indice));
     avisar(
       indice + 1 < total
         ? `Tarefa ${indice + 1} concluída. Próxima: ${sub.etapas[indice + 1].tipo}.`
@@ -429,13 +430,14 @@ export default function Home() {
     const { id } = sub;
     const etapa = sub.etapas[indice];
     if (pular) {
-      rec.pular(etapa).catch((e) => {
+      rec.pular(etapa).then(() => {
+        engajamento.salvar("etapa_pulada", referenciaEtapa(sub, indice));
+      }).catch((e) => {
         marcarFeitas(id, indice);
         avisar(`Não foi possível pular a tarefa. ${e.message}`);
       });
       setCartao(null);
       marcarFeitas(sub.id, indice + 1);
-      engajamento.salvar("etapa_pulada", referenciaEtapa(sub, indice));
       avisar("Tarefa pulada por agora. O motivo fica registrado.");
       return;
     }
