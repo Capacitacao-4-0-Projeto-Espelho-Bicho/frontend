@@ -47,7 +47,7 @@ export function TarefaFluxo({ missao, indice, reduzida = false, mostrarIntro, ao
   // tarefa prática (fora do app): as questões só abrem depois da duração da tarefa
   const pratica = ehPratica(etapa);
   // o back ainda manda tipo "Atividade" para todas; a prática ganha rótulo próprio
-  const tipo = pratica ? "Prática" : etapa.tipo;
+  const tipo = pratica && (!etapa.tipo || etapa.tipo === "Atividade") ? "Prática" : etapa.tipo;
   // a lista de passos é decidida ao abrir e não muda no meio do fluxo
   const [passos] = useState(() => [
     ...(mostrarIntro ? PASSOS_INTRO : []),

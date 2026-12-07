@@ -28,7 +28,8 @@ const CODIGOS_PRATICA = new Set([
 
 export function ehPratica(etapa) {
   if (!etapa?.questoes) return false; // só as tarefas do recomendador têm questões
-  return etapa.tipo === TIPO_PRATICA || CODIGOS_PRATICA.has(etapa.codigo);
+  // toda tarefa feita fora do app ("... + autoavaliação") espera a duração
+  return /\+\s*autoavalia/i.test(etapa.tipo ?? "") || CODIGOS_PRATICA.has(etapa.codigo);
 }
 
 // minutos de espera: a duração da tarefa (mínimo de 1 min, para nunca liberar na hora)
