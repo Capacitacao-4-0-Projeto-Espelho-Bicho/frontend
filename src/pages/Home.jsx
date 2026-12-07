@@ -17,6 +17,7 @@ import { registrarEvento } from "../services/rastreio";
 import { nivelamentoIndisponivel } from "../services/nivelamento";
 import { FundoHome, useTema } from "../components/FundoHome";
 import { LogoCerebro } from "../components/LogoCerebro";
+import { CarregandoTrilha } from "../components/CarregandoTrilha";
 import {
   IconeAtividades,
   IconeNotificacoes,
@@ -770,7 +771,7 @@ export default function Home() {
   } else if (!trilha) {
     principal = carregamento;
   } else if (carregandoProgresso) {
-    principal = <p role="status">Carregando seu progresso…</p>;
+    principal = <CarregandoTrilha />;
   } else if (visao === "atividades") {
     principal = (
       <PainelAtividades

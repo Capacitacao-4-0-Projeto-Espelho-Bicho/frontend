@@ -1182,3 +1182,39 @@ summary,
   font-size: var(--tipo-sm);
   line-height: 1.5;
 }
+
+/* Carregando o progresso da trilha (Home) */
+.carregando-trilha {
+  min-height: 55vh;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: var(--esp-4, 16px);
+  text-align: center;
+  padding-inline: 16px;
+}
+.carregando-trilha-logo { width: clamp(96px, 18vw, 140px); height: auto; }
+.carregando-trilha p { margin: 0; color: rgba(255, 255, 255, 0.82); font-size: 1rem; }
+.carregando-trilha-nos {
+  list-style: none; margin: 0; padding: 0;
+  display: flex; align-items: center; gap: 14px;
+}
+.carregando-trilha-nos li {
+  position: relative;
+  width: 12px; height: 12px; border-radius: 50%;
+  background: var(--cor-no);
+  opacity: 0.35;
+  animation: no-acende 1.8s ease-in-out infinite;
+  animation-delay: calc(var(--i) * 0.18s);
+}
+.carregando-trilha-nos li + li::before {
+  content: ""; position: absolute; right: 100%; top: 50%;
+  width: 14px; border-top: 2px dotted rgba(255, 255, 255, 0.25);
+}
+@keyframes no-acende {
+  0%, 60%, 100% { opacity: 0.35; transform: scale(1); background: var(--cor-no); }
+  25% { opacity: 1; transform: scale(1.35); background: var(--cor-broto); box-shadow: 0 0 10px var(--cor-broto); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .carregando-trilha-nos li { animation: none; opacity: 0.7; }
+}
