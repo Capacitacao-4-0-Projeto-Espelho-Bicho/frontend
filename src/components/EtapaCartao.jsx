@@ -5,6 +5,7 @@ import {
 } from "../data/missaoDemo";
 import { textoNiveis } from "../data/trilhas";
 import { medirTempo, registrarEvento } from "../services/rastreio";
+import { ehPratica, minutosMinimos } from "../services/tempoMinimo";
 
 // Cartão que abre ao tocar num nó da trilha (Especificação, item 8.3).
 // Mostra a etapa, a habilidade e a duração, com duas saídas:
@@ -203,7 +204,9 @@ export function EtapaCartao({ missao, indice, estado, recusas, aoComecar, aoRecu
       <p className="cartao-atividade">{reduzida ? etapa.reduzida.atividade : etapa.atividade}</p>
       <p className="cartao-evidencia">
         <span>Ao terminar</span>
-        {etapa.questoes
+        {etapa.questoes && ehPratica(etapa)
+          ? `É uma prática fora do app. Depois de pelo menos ${minutosMinimos(etapa)} minutos fazendo, você responde ${etapa.questoes.length} questões sobre como foi e diz de 1 a 5 se a tarefa foi útil.`
+          : etapa.questoes
           ? `Você responde ${etapa.questoes.length} questões de múltipla escolha e diz de 1 a 5 se a tarefa foi útil. Não precisa enviar texto nem gravação.`
           : etapa.escalas
             ? `Você responde ${etapa.escalas.length} escalas de 1 a ${missao.escala} e o seu tempo disponível.`

@@ -4,6 +4,7 @@ import { Escala, Opcoes } from "./EtapaCartao";
 import { DiscoNo } from "./IconesHome";
 import { TEMPOS_DIA } from "../data/missaoDemo";
 import { medirTempo, registrarEvento } from "../services/rastreio";
+import { ehPratica, esquecer, iniciar, inicioDe, liberaEm, minutosMinimos } from "../services/tempoMinimo";
 
 // Tela de tarefa (design do João, SCRUM-88; implementação SCRUM-89).
 // Abre quando a pessoa começa uma tarefa de uma sub-trilha (`missao` é a
@@ -14,6 +15,8 @@ import { medirTempo, registrarEvento } from "../services/rastreio";
 // a autoavaliação extra.
 
 const PASSOS_INTRO = ["apresentacao", "funciona"];
+
+const hora = (ms) => new Date(ms).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
 
 function Disco({ etapa, indice }) {
   const Ilustracao = ilustracaoDe(etapa, indice);
@@ -41,16 +44,32 @@ export function TarefaFluxo({ missao, indice, reduzida = false, mostrarIntro, ao
   // no fim, "Esta tarefa foi útil...?" de 1 a 5 (o rótulo que o modelo aprenderá a prever)
   const questoes = etapa.questoes ?? null;
   const precisaAvaliar = !etapa.escalas && !etapa.acoes && !questoes;
+  // tarefa prática (fora do app): as questões só abrem depois da duração da tarefa
+  const pratica = ehPratica(etapa);
+  // o back ainda manda tipo "Atividade" para todas; a prática ganha rótulo próprio
+  const tipo = pratica ? "Prática" : etapa.tipo;
   // a lista de passos é decidida ao abrir e não muda no meio do fluxo
   const [passos] = useState(() => [
     ...(mostrarIntro ? PASSOS_INTRO : []),
-    ...(questoes ? [...questoes.map((_, i) => `q${i}`), "utilidade"] : ["tarefa"]),
+    ...(questoes ? [...(pratica ? ["pratica"] : []), ...questoes.map((_, i) => `q${i}`), "utilidade"] : ["tarefa"]),
     ...(precisaAvaliar ? ["avaliacao"] : []),
   ]);
   const [passo, setPasso] = useState(0);
   const tela = passos[passo];
   const titulo = useRef(null);
   const [abertaEm] = useState(() => Date.now()); // a duração vai junto com a conclusão
+  // hora em que a pessoa começou a prática (guardada para valer se ela sair e voltar)
+  const [inicio, setInicio] = useState(() => (pratica ? inicioDe(etapa) : null));
+  const [agora, setAgora] = useState(() => Date.now());
+  const libera = pratica ? liberaEm(etapa, inicio) : null;
+  const liberada = !pratica || (libera != null && agora >= libera);
+
+  // enquanto espera, o relógio anda para liberar sem precisar recarregar
+  useEffect(() => {
+    if (!pratica || inicio == null || liberada) return undefined;
+    const id = setInterval(() => setAgora(Date.now()), 15_000);
+    return () => clearInterval(id);
+  }, [pratica, inicio, liberada]);
 
   // respostas
   const [escalas, setEscalas] = useState({});
@@ -93,10 +112,11 @@ export function TarefaFluxo({ missao, indice, reduzida = false, mostrarIntro, ao
       // tarefa do recomendador: as respostas e a utilidade (1 a 5) são o resultado que o modelo vai aprender
       dados.respostas = respostas;
       dados.utilidade = utilidade;
-      dados.duracaoSeg = Math.round((Date.now() - abertaEm) / 1000);
+      dados.duracaoSeg = Math.round((Date.now() - (inicio ?? abertaEm)) / 1000);
       dados.recomendacao = etapa.recomendacao;
     }
     registrarEvento("etapa_concluida", { etapa: etapa.id, ...dados });
+    if (pratica) esquecer(etapa);
     aoConcluir(dados);
   }
 
@@ -157,6 +177,79 @@ export function TarefaFluxo({ missao, indice, reduzida = false, mostrarIntro, ao
         </div>
       </div>
     );
+  } else if (tela === "pratica") {
+    const minutos = minutosMinimos(etapa);
+    const faltam = libera != null ? Math.max(1, Math.ceil((libera - agora) / 60_000)) : minutos;
+    conteudo = (
+      <div className="tarefa-grade">
+        <div className="tarefa-texto">
+          <p className="tarefa-sobre">
+            Tarefa {indice + 1} de {total}: {tipo} · {minutos} minutos
+          </p>
+          <h1 ref={titulo} tabIndex={-1}>
+            {etapa.titulo}
+          </h1>
+          {etapa.ajustada && <p className="cartao-aviso">{etapa.ajustada}</p>}
+          <p className="tarefa-atividade">{etapa.atividade}</p>
+
+          {inicio == null ? (
+            <>
+              <p className="cartao-aviso">
+                Esta tarefa é feita fora do app. Comece agora e volte depois de pelo menos {minutos} minutos para
+                responder às questões sobre como foi.
+              </p>
+              <div className="tarefa-acoes">
+                <button
+                  type="button"
+                  className="botao-primario"
+                  onClick={() => {
+                    const t = iniciar(etapa);
+                    setInicio(t);
+                    setAgora(t);
+                    registrarEvento("pratica_iniciada", { etapa: etapa.id, minutos });
+                  }}
+                >
+                  Começar a prática
+                </button>
+                <button type="button" className="cartao-link" onClick={aoNaoPosso}>
+                  Não consegui fazer agora
+                </button>
+              </div>
+            </>
+          ) : liberada ? (
+            <>
+              <p className="cartao-aviso" role="status">
+                Você começou às {hora(inicio)}. Já passou o tempo mínimo: agora conte como foi.
+              </p>
+              <div className="tarefa-acoes">
+                <button type="button" className="botao-primario" onClick={avancar}>
+                  Responder às questões
+                </button>
+                <button type="button" className="cartao-link" onClick={aoNaoPosso}>
+                  Não consegui fazer
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <p className="cartao-aviso" role="status" aria-live="polite">
+                Prática em andamento desde {hora(inicio)}. As questões abrem às {hora(libera)}
+                {" "}(faltam {faltam} min). Pode sair e voltar depois: o tempo continua contando.
+              </p>
+              <div className="tarefa-acoes">
+                <button type="button" className="botao-primario" onClick={aoSair}>
+                  Voltar à sub-trilha
+                </button>
+                <button type="button" className="cartao-link" onClick={aoNaoPosso}>
+                  Não consegui fazer agora
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+        <Disco etapa={etapa} indice={indice} />
+      </div>
+    );
   } else if (questoes && tela.startsWith("q")) {
     const i = Number(tela.slice(1));
     const q = questoes[i];
@@ -165,13 +258,13 @@ export function TarefaFluxo({ missao, indice, reduzida = false, mostrarIntro, ao
       <div className="tarefa-grade">
         <div className="tarefa-texto">
           <p className="tarefa-sobre">
-            Tarefa {indice + 1} de {total}: {etapa.tipo} · {etapa.duracao} minutos
+            Tarefa {indice + 1} de {total}: {tipo} · {etapa.duracao} minutos
           </p>
           <h1 ref={titulo} tabIndex={-1}>
             {etapa.titulo}
           </h1>
-          {i === 0 && etapa.ajustada && <p className="cartao-aviso">{etapa.ajustada}</p>}
-          {i === 0 && <p className="tarefa-atividade">{etapa.atividade}</p>}
+          {i === 0 && !pratica && etapa.ajustada && <p className="cartao-aviso">{etapa.ajustada}</p>}
+          {i === 0 && !pratica && <p className="tarefa-atividade">{etapa.atividade}</p>}
           <div className="tarefa-respostas">
             <Opcoes
               legenda={`Questão ${i + 1} de ${questoes.length}: ${q.enunciado}`}
@@ -197,7 +290,7 @@ export function TarefaFluxo({ missao, indice, reduzida = false, mostrarIntro, ao
     conteudo = (
       <div className="tarefa-texto">
         <p className="tarefa-sobre">
-          Tarefa {indice + 1} de {total}: {etapa.tipo}
+          Tarefa {indice + 1} de {total}: {tipo}
         </p>
         <h1 ref={titulo} tabIndex={-1}>
           Como foi esta tarefa?
@@ -225,7 +318,7 @@ export function TarefaFluxo({ missao, indice, reduzida = false, mostrarIntro, ao
       <div className="tarefa-grade">
         <div className="tarefa-texto">
           <p className="tarefa-sobre">
-            Tarefa {indice + 1} de {total}: {etapa.tipo} · {reduzida ? etapa.reduzida.duracao : etapa.duracao} minutos
+            Tarefa {indice + 1} de {total}: {tipo} · {reduzida ? etapa.reduzida.duracao : etapa.duracao} minutos
           </p>
           <h1 ref={titulo} tabIndex={-1}>
             {etapa.titulo}
@@ -292,7 +385,7 @@ export function TarefaFluxo({ missao, indice, reduzida = false, mostrarIntro, ao
     conteudo = (
       <div className="tarefa-texto">
         <p className="tarefa-sobre">
-          Tarefa {indice + 1} de {total}: {etapa.tipo}
+          Tarefa {indice + 1} de {total}: {tipo}
         </p>
         <h1 ref={titulo} tabIndex={-1}>
           Como foi esta tarefa?
