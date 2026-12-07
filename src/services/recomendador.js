@@ -1,112 +1,215 @@
-import tarefasJson from "../data/criatividade/tarefas.json";
-import rankingJson from "../data/criatividade/ranking.json";
+import { getToken, lerPayload, request } from "./api.js";
 
-// Recomendador de tarefas da sub-trilha (hoje só a competência 3, Criatividade).
+// Tarefas recomendadas das sub-trilhas (hoje só a competência 3, Criatividade).
 //
-// O random forest (ml/tarefas_rf) foi aplicado FORA do app: `ml/tarefas_rf/exportar.py` pontua
-// as 60 tarefas para cada perfil (nível 1-4 x tempo 1-3) e grava o ranking em
-// data/criatividade/ranking.json. Aqui só se consulta esse ranking, então o resultado é o
-// mesmo do modelo, sem Python no navegador. Para trocar por uma rota do back-end (fase 2),
-// substitua o corpo de `recomendar`/`montarEtapas` mantendo a assinatura.
+// Quem escolhe e grava é o back-end (app/services/recomendador.py, tabela `recomendacao`): cada
+// tarefa dada a uma pessoa, o status (gerada, concluida, pulada, recusada), as rodadas de "refazer"
+// e o tempo usado ficam no banco. Assim a mesma conta vê as mesmas tarefas em qualquer aparelho.
+// Aqui só se chama a API e se converte a resposta para o formato de etapa da Home.
 //
-// As notas vêm de um modelo treinado com resultados SIMULADOS (ver docs/recomendacao-tarefas.md):
-// elas dizem quanto uma tarefa se encaixa em nível e tempo, não o que funciona com pessoas reais.
+// Resposta de uma sub-trilha (habilidade):
+//   { habilidade_id, nivel, tempo, rodada,
+//     tarefas: [{ id, ordem, status, regra, nota, nivel, tempo, ajustada,
+//                 tarefa: { atividade_id, codigo, nivel, tempo, duracao_min, tipo, titulo,
+//                           objetivo, instrucao, questoes: [{ ordem, enunciado, alternativas }] } }] }
 
-export const REGRA = tarefasJson.meta.regra; // "rf_tarefas_v1"
-export const QUANTIDADE = 3; // tarefas por sub-trilha: o catálogo tem só 2 ou 3 por nível e habilidade
-
-// Faixas de tempo do modelo e das tarefas (não são as do cadastro). `minutos` é o que o app
-// mostra como duração da tarefa; o modelo usa só a faixa.
+// Faixas de tempo: os ids são as faixas do modelo (1 a 3). O back-end lê e grava a faixa no
+// perfil da pessoa (perfil_usuario.tempo), por isso os rótulos são os do cadastro.
 export const TEMPOS = [
-  { id: 1, rotulo: "5 a 15 minutos", curto: "5 a 15 min", minutos: 10 },
-  { id: 2, rotulo: "15 a 30 minutos", curto: "15 a 30 min", minutos: 25 },
-  { id: 3, rotulo: "30 a 60 minutos", curto: "30 a 60 min", minutos: 45 },
+  { id: 1, rotulo: "Até 15 minutos", curto: "até 15 min" },
+  { id: 2, rotulo: "15 a 45 minutos", curto: "15 a 45 min" },
+  { id: 3, rotulo: "Mais de 45 minutos", curto: "mais de 45 min" },
 ];
 export const TEMPO_PADRAO = 2;
 
-const limitar = (n, min, max) => Math.min(Math.max(n, min), max);
-const minutosDe = (faixa) => TEMPOS[faixa - 1].minutos;
+// `corpo` leva só o que a pessoa escolheu agora: `tempo` (ao trocar a faixa) e, no
+// desenvolvimento, `nivel`. Sem `tempo`, o back-end usa o do perfil.
+const chamar = (method, caminho, corpo = {}) =>
+  request(`/api/usuarios/me/${caminho}`, { method, body: corpo, auth: true });
 
-// A sub-trilha (habilidade) tem tarefas recomendáveis?
-const HABILIDADES = new Set(Object.values(tarefasJson.tarefas).map((t) => t.habilidadeId));
-export function temRecomendacao(habilidadeId) {
-  return HABILIDADES.has(Number(habilidadeId));
+// POST: escolhe e grava as tarefas que faltam (ou que venceram) e devolve todas. Também é por
+// aqui que a pessoa troca a faixa de tempo (`corpo.tempo`).
+export function buscarRecomendacoes(competenciaId, corpo) {
+  return chamar("POST", `competencias/${competenciaId}/recomendacoes`, corpo);
 }
 
-function paraEtapa(tarefa, extra = {}) {
+// Ao abrir a Home: primeiro só lê (GET, não grava nada). O POST só é chamado quando o back-end
+// diz que as tarefas gravadas estão `desatualizada`s: primeiro acesso (nada gravado ainda), vaga
+// vazia que já tem tarefa, ou nível/tempo diferentes dos usados na escolha (depois do
+// nivelamento, por exemplo). `corpo.nivel` (só no desenvolvimento) vai na query string.
+export async function carregarRecomendacoes(competenciaId, corpo = {}) {
+  const query = corpo.nivel ? `?nivel=${encodeURIComponent(corpo.nivel)}` : "";
+  try {
+    const lido = await request(`/api/usuarios/me/competencias/${competenciaId}/recomendacoes${query}`, { auth: true });
+    if (lido?.desatualizada === false) return lido;
+  } catch (erro) {
+    // back-end anterior, sem o GET (405): segue pelo POST como antes
+    if (erro.status !== 405) throw erro;
+  }
+  return buscarRecomendacoes(competenciaId, corpo);
+}
+
+// decisao: { status: "concluida", respostas, utilidade, duracao_seg } | { status: "pulada" }
+//        | { status: "recusada", motivo }
+export function decidirRecomendacao(id, decisao, corpo) {
+  return chamar("PATCH", `recomendacoes/${id}`, { ...corpo, ...decisao });
+}
+
+export function refazerRecomendacoes(habilidadeId, corpo) {
+  return chamar("POST", `habilidades/${habilidadeId}/recomendacoes/refazer`, corpo);
+}
+
+export function desfazerRefazer(habilidadeId, corpo) {
+  return chamar("POST", `habilidades/${habilidadeId}/recomendacoes/desfazer`, corpo);
+}
+
+// ---------- Conclusões ainda não enviadas ----------
+// O token dura 15 min e não se renova, e uma tarefa pode levar 60: a conclusão pode falhar por
+// sessão vencida ou falta de rede. Para as respostas não se perderem, ela fica guardada neste
+// navegador, por conta (sub do token), até a API confirmar. É só uma fila de envio: o que vale é
+// o que está no banco.
+
+const PREFIXO_PENDENTES = "conclusoes-pendentes:";
+
+function chavePendentes() {
+  const token = getToken();
+  const sub = token ? lerPayload(token).sub : null;
+  return sub ? PREFIXO_PENDENTES + sub : null;
+}
+
+function lerPendentes(chave) {
+  try {
+    const valor = JSON.parse(localStorage.getItem(chave));
+    return valor && typeof valor === "object" ? valor : {};
+  } catch {
+    return {};
+  }
+}
+
+function gravarPendentes(chave, pendentes) {
+  try {
+    if (Object.keys(pendentes).length) localStorage.setItem(chave, JSON.stringify(pendentes));
+    else localStorage.removeItem(chave);
+  } catch {
+    // sem armazenamento: o envio direto continua funcionando
+  }
+}
+
+function tirarPendente(chave, id) {
+  const pendentes = lerPendentes(chave);
+  delete pendentes[id];
+  gravarPendentes(chave, pendentes);
+}
+
+// A API recusou de vez (dados inválidos, tarefa de outra rodada ou já decidida): reenviar não
+// adianta. Sessão vencida (401/422), rede (0) e 5xx valem nova tentativa.
+export const falhaDefinitiva = (erro) => [400, 403, 404, 409].includes(erro?.status);
+
+// Conclui e devolve a sub-trilha atualizada. Se falhar por algo passageiro, o erro sai com
+// `guardada: true` e a conclusão é reenviada na próxima vez que as tarefas forem buscadas.
+export async function concluirRecomendacao(id, resultado, corpo) {
+  const chave = chavePendentes(); // antes do envio: um 401 apaga o token
+  const decisao = { status: "concluida", ...resultado };
+  if (chave) gravarPendentes(chave, { ...lerPendentes(chave), [id]: decisao });
+  try {
+    const sub = await decidirRecomendacao(id, decisao, corpo);
+    if (chave) tirarPendente(chave, id);
+    return sub;
+  } catch (erro) {
+    if (chave && falhaDefinitiva(erro)) tirarPendente(chave, id);
+    erro.guardada = Boolean(chave && lerPendentes(chave)[id]);
+    throw erro;
+  }
+}
+
+// Reenvia as conclusões guardadas desta conta. Chamar antes de buscar as tarefas. Nunca falha:
+// o que não puder ser enviado agora fica para a próxima vez.
+export async function enviarPendentes(corpo) {
+  const chave = chavePendentes();
+  if (!chave) return;
+  for (const [id, decisao] of Object.entries(lerPendentes(chave))) {
+    try {
+      await decidirRecomendacao(id, decisao, corpo);
+      tirarPendente(chave, id);
+    } catch (erro) {
+      if (!falhaDefinitiva(erro)) return;
+      tirarPendente(chave, id);
+    }
+  }
+}
+
+// ---------- Conversões (sem rede) ----------
+
+// Respostas da tela (ordem da questão -> letra) no formato da API (ordens da questão e da alternativa).
+export function paraResultado(etapa, { respostas = {}, utilidade, duracaoSeg = 0 }) {
   return {
-    id: tarefa.codigo,
-    codigo: tarefa.codigo,
-    tipo: tarefa.tipo,
-    titulo: tarefa.titulo,
-    atividade: `${tarefa.objetivo} ${tarefa.instrucao}`,
-    duracao: minutosDe(tarefa.tempo),
-    reduzida: null, // em vez de uma versão menor, a recusa pede outra tarefa ao recomendador
-    questoes: tarefa.questoes,
-    nivelTarefa: tarefa.nivel,
-    tempoTarefa: tarefa.tempo,
-    ...extra,
+    respostas: etapa.questoes.map((q) => ({
+      questao: q.ordem,
+      alternativa: q.alternativas.find((a) => a.letra === respostas[q.ordem])?.ordem,
+    })),
+    utilidade,
+    duracao_seg: Math.max(0, Math.round(duracaoSeg)),
   };
 }
 
-// Candidatas da situação, da mais à menos indicada, sem as tarefas em `excluir`.
-// Devolve [] se a habilidade ou a situação não existir.
-export function ranquear({ habilidadeId, nivel, tempo, excluir = [] }) {
-  const n = limitar(Math.round(nivel), 1, 4);
-  const t = limitar(Math.round(tempo), 1, 3);
-  const lista = rankingJson.ranking[`${habilidadeId}|${n}|${t}`] ?? [];
-  const fora = new Set(excluir);
-  return lista.filter(([codigo]) => !fora.has(codigo));
+// Uma tarefa da API no formato de etapa da Home (ver docs/trilhas.md).
+export function paraEtapa(rec) {
+  const t = rec.tarefa;
+  return {
+    id: t.codigo,
+    codigo: t.codigo,
+    recomendacaoId: rec.id,
+    status: rec.status,
+    tipo: t.tipo,
+    titulo: t.titulo,
+    atividade: `${t.objetivo} ${t.instrucao}`,
+    duracao: t.duracao_min,
+    reduzida: null, // em vez de uma versão menor, a recusa pede outra tarefa
+    questoes: t.questoes,
+    nivelTarefa: t.nivel,
+    tempoTarefa: t.tempo,
+    ajustada: rec.ajustada ?? undefined,
+    // de onde veio a escolha (o rastreio guarda; é o rótulo do aprendizado futuro)
+    recomendacao: { id: rec.id, regra: rec.regra, nota: rec.nota, nivel: rec.nivel, tempo: rec.tempo },
+  };
 }
 
-// Uma tarefa: a melhor candidata. `null` se não há nenhuma.
-export function recomendar(situacao) {
-  const [melhor] = ranquear(situacao);
-  return melhor ? tarefasJson.tarefas[melhor[0]] : null;
+// { habilidade_id: sub-trilha da API }
+export function indexarPorHabilidade(habilidades = []) {
+  return Object.fromEntries(habilidades.map((h) => [h.habilidade_id, h]));
 }
 
-// As `quantidade` tarefas de uma sub-trilha, no formato de etapa da Home.
-//   fechadas: códigos das tarefas já concluídas (ou puladas) nesta rodada, na ordem; ficam como estão
-//   vistas:   códigos de rodadas anteriores (a pessoa refez a sub-trilha): só se repetem se faltar tarefa
-//   ajustes:  { [indice]: { excluidos: [código], dTempo, dNivel } } vindos de recusas daquela tarefa
-// As demais vagas são preenchidas em ordem: a melhor candidata que ainda não apareceu.
-export function montarEtapas({ habilidadeId, nivel, tempo, fechadas = [], vistas = [], ajustes = {}, quantidade = QUANTIDADE }) {
-  const etapas = fechadas.slice(0, quantidade).map((codigo) => paraEtapa(tarefasJson.tarefas[codigo]));
-  const usadas = new Set(fechadas);
-  // tarefa recusada em qualquer vaga não volta em outra
-  const recusadas = Object.values(ajustes).flatMap((a) => a.excluidos ?? []);
-  for (let i = etapas.length; i < quantidade; i += 1) {
-    const aj = ajustes[i] ?? {};
-    const nivelDaVaga = nivel + (aj.dNivel ?? 0);
-    const tempoDaVaga = tempo + (aj.dTempo ?? 0);
-    const base = [...usadas, ...recusadas];
-    // prefere tarefas que a pessoa ainda não viu; sem elas, repete as de rodadas anteriores
-    const lista = ranquear({ habilidadeId, nivel: nivelDaVaga, tempo: tempoDaVaga, excluir: [...base, ...vistas] });
-    const completa = lista.length ? lista : ranquear({ habilidadeId, nivel: nivelDaVaga, tempo: tempoDaVaga, excluir: base });
-    if (!completa.length) break;
-    const [codigo, nota] = completa[0];
-    const tarefa = tarefasJson.tarefas[codigo];
-    usadas.add(codigo);
+// Troca as tarefas-modelo pelas recomendadas. Sub-trilha sem tarefas na API fica como está.
+export function aplicarRecomendacoes(trilha, porId) {
+  if (!trilha) return trilha;
+  return {
+    ...trilha,
+    subtrilhas: trilha.subtrilhas.map((s) => {
+      const etapas = porId[s.id]?.tarefas?.map(paraEtapa) ?? [];
+      if (!etapas.length) return s;
+      const minutos = etapas.reduce((soma, e) => soma + e.duracao, 0);
+      return { ...s, etapas, recomendada: true, duracaoTotal: `cerca de ${minutos} minutos` };
+    }),
+  };
+}
 
-    const trocada = (aj.excluidos?.length ?? 0) > 0;
-    const partes = [];
-    if (trocada) partes.push("Escolhemos outra tarefa para você.");
-    if (aj.dTempo < 0 && tarefa.tempo < tempo) partes.push("Esta é mais curta.");
-    if (aj.dNivel < 0 && tarefa.nivel < nivel) partes.push("Esta é um pouco mais fácil.");
+// Quantas tarefas, a partir da primeira, já foram concluídas ou puladas.
+export function contarFechadas(sub) {
+  const aberta = sub.tarefas.findIndex((r) => r.status !== "concluida" && r.status !== "pulada");
+  return aberta < 0 ? sub.tarefas.length : aberta;
+}
 
-    etapas.push(
-      paraEtapa(tarefa, {
-        ajustada: partes.length ? partes.join(" ") : undefined,
-        // o que o rastreio guarda: de onde veio a escolha (rótulos do aprendizado futuro)
-        recomendacao: {
-          regra: REGRA,
-          nota,
-          nivel: limitar(Math.round(nivelDaVaga), 1, 4),
-          tempo: limitar(Math.round(tempoDaVaga), 1, 3),
-          melhores: completa.slice(0, 3),
-        },
-      })
-    );
+// Progresso salvo, para a Home continuar de onde a pessoa parou: tarefas feitas por sub-trilha e
+// a primeira sub-trilha ainda aberta. A confirmação da medalha não é gravada, então uma sub-trilha
+// com todas as tarefas feitas conta como fechada. `null` se nenhuma sub-trilha tem recomendação.
+export function progressoSalvo(trilha, porId) {
+  const feitas = {};
+  for (const s of trilha.subtrilhas) {
+    if (porId[s.id]?.tarefas?.length) feitas[s.id] = contarFechadas(porId[s.id]);
   }
-  return etapas;
+  if (!Object.keys(feitas).length) return null;
+  const aberta = trilha.subtrilhas.findIndex(
+    (s) => feitas[s.id] === undefined || feitas[s.id] < porId[s.id].tarefas.length
+  );
+  return { feitas, subAtual: aberta < 0 ? trilha.subtrilhas.length : aberta };
 }

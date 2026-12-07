@@ -1,10 +1,9 @@
 import { TEMPOS, TEMPO_PADRAO } from "../services/recomendador";
 import "../styles/recomendacao.css";
 
-// "Quanto tempo você tem agora?": a entrada de tempo do recomendador. Usa as faixas do
-// modelo (5 a 15, 15 a 30, 30 a 60 min), que não são as do cadastro, e o app não guarda o
-// perfil do cadastro depois do login (não há GET /me). A escolha ajusta as tarefas que
-// ainda não foram feitas.
+// "Quanto tempo você tem agora?": a entrada de tempo do recomendador. A faixa vem do perfil
+// (o tempo escolhido no cadastro) e a escolha aqui é gravada no perfil pelo back-end, então vale
+// em qualquer aparelho. Ela ajusta as tarefas que ainda não foram feitas.
 export function TempoAgora({ tempo, aoEscolher }) {
   return (
     <fieldset className="tempo-agora">
@@ -19,7 +18,7 @@ export function TempoAgora({ tempo, aoEscolher }) {
       </div>
       <p className="tempo-agora-nota">
         {tempo
-          ? "As próximas tarefas se ajustam a esse tempo."
+          ? "Fica salvo no seu perfil. As próximas tarefas se ajustam a esse tempo."
           : `Escolha para ajustar as tarefas. Por enquanto: ${TEMPOS[TEMPO_PADRAO - 1].curto}.`}
       </p>
     </fieldset>

@@ -65,9 +65,12 @@ Trilha  = 1 competência (soft skill) escolhida pela pessoa
 | Progresso | **Front**: memória da Home | Não há rota de progresso. Recarregar a página zera o progresso. |
 
 > **Exceção (competência 3, Criatividade):** as sub-trilhas das habilidades 11 a 16 não usam o modelo abaixo. O hook
-> `useRecomendacao` (chamado pela Home) troca as `etapas` por 3 tarefas que o random forest indica para o nível e o tempo da
-> pessoa, vindas de `src/data/criatividade/`. Essas etapas têm `codigo`, `questoes` (múltipla escolha) e `reduzida: null`, e a
-> sub-trilha ganha `recomendada: true`. Ver `recomendacao-tarefas.md` ("Aplicado no front").
+> `useRecomendacao` (chamado pela Home) troca as `etapas` pelas 3 tarefas que o back-end escolheu **e gravou** para a pessoa
+> (`GET /api/usuarios/me/competencias/{id}/recomendacoes` para ler; o `POST` da mesma rota grava no primeiro acesso ou
+> quando as tarefas venceram; tabela `recomendacao`). Essas etapas têm `codigo`, `recomendacaoId`,
+> `questoes` (múltipla escolha) e `reduzida: null`, e a sub-trilha ganha `recomendada: true`. O progresso delas (concluídas,
+> puladas, recusadas, rodadas de "refazer") também vem do banco, então sobrevive a recarregar e vale em outro aparelho. Ver
+> `recomendacao-tarefas.md` ("Aplicado no front").
 
 ### As tarefas de cada sub-trilha (provisório)
 

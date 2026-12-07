@@ -10,11 +10,37 @@ Estado em 01/12/2026: o experimento foi feito e validado com **resultados simula
 ligado ao app nem ao back-end.** Experimento no commit `bab7771`, branch `worktree-tarefas-rf`
 (pasta `ml/tarefas_rf/`). Back-end conferido no commit `16bbbcd`.
 
-## Aplicado no front (competência 3), 01/12/2026
+## Aplicado no front (competência 3), 02/12/2026: gravado no back-end
 
-**Fase 1 feita, só no front. O back-end continua sem rotas de recomendação.** As sub-trilhas das habilidades 11 a 16
-(Criatividade) recebem 3 tarefas escolhidas pelo random forest para o nível e o tempo da pessoa. As demais
-competências continuam com o modelo de tarefas de `data/trilhas.js`.
+**Fase 2 no front: a sub-trilha recomendada é escolhida e gravada pelo back-end** (`app/services/recomendador.py`, branch
+`feat/random-forest` do back-end). Nada da recomendação fica só no navegador: a mesma conta vê as mesmas tarefas e o mesmo
+progresso depois de recarregar e em outro aparelho. As demais competências continuam com o modelo de `data/trilhas.js`.
+
+- **Rotas:** `GET /api/usuarios/me/competencias/{id}/recomendacoes` (só lê as tarefas gravadas; traz `desatualizada`),
+  `POST /api/usuarios/me/competencias/{id}/recomendacoes` (busca; grava as vagas que faltam),
+  `PATCH /api/usuarios/me/recomendacoes/{id}` (`concluida` com respostas, utilidade e duração; `pulada`; `recusada` com motivo),
+  `POST /api/usuarios/me/habilidades/{id}/recomendacoes/refazer` e `.../desfazer`. Cada uma devolve a sub-trilha atualizada.
+- **Código:** `src/services/recomendador.js` (cliente da API e conversões para o formato de etapa), `src/hooks/useRecomendacao.js`
+  (carrega ao abrir a Home e aplica as respostas). Ao abrir, `carregarRecomendacoes` chama o GET e só chama o POST quando
+  `desatualizada` é true (primeiro acesso, vaga vazia com tarefa disponível, ou nível/tempo diferentes dos usados na escolha,
+  como depois do nivelamento) ou quando o back-end ainda não tem o GET (405). Trocar o tempo continua no POST; `Home.jsx` (aplica o progresso salvo e chama as ações). Testes:
+  `node --test tests/recomendador.test.mjs`.
+- **Tempo:** vem do perfil (`perfil_usuario.tempo`, do cadastro). O back-end converte `ate_15_min` → 1, `15_a_45_min` → 2,
+  `mais_45_min` → 3. "Quanto tempo você tem agora?" (`TempoAgora.jsx`) manda `tempo` e o back-end grava a faixa no perfil.
+  O `localStorage["tempo-disponivel"]` não é mais usado.
+- **Progresso:** `progressoSalvo` conta as tarefas `concluida`/`pulada` do início de cada sub-trilha. A confirmação da medalha
+  não é gravada: depois de recarregar, uma sub-trilha com todas as tarefas feitas aparece fechada.
+- **Conclusão que falha** por sessão vencida (token de 15 min), rede ou 5xx: fica em `localStorage["conclusoes-pendentes:<sub>"]`
+  e é reenviada antes da próxima busca. É só uma fila de envio; 400/403/404/409 tiram da fila.
+- **Sem a rota** (back-end antigo) ou com erro: as sub-trilhas ficam com as tarefas-modelo. Publique o back-end antes do front.
+- **Catálogo:** `src/data/criatividade/` foi removido; o back-end tem o seu em `app/data/criatividade/`. `ml/tarefas_rf/` aqui é
+  histórico: o export que vale é o do back-end.
+- No desenvolvimento, `?nivel=1..4` na URL força o nível; vai em todas as chamadas e o back-end só aceita com `FLASK_DEBUG=true`.
+
+### Como estava na fase 1 (01/12/2026, só no front)
+
+As sub-trilhas das habilidades 11 a 16 (Criatividade) recebiam 3 tarefas escolhidas no navegador a partir do ranking
+exportado. O que segue descreve essa versão; o estado das tarefas ficava só na memória da aba.
 
 - **Como o modelo roda:** fora do app. `python -I ml/tarefas_rf/exportar.py` pontua as 60 tarefas para os 12 perfis
   (nível 1-4 x tempo 1-3) e grava `src/data/criatividade/tarefas.json` (texto e questões, **sem as pontuações**) e
