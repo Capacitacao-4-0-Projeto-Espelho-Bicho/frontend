@@ -37,7 +37,7 @@ function Pontos({ total, atual }) {
   );
 }
 
-export function TarefaFluxo({ missao, indice, reduzida = false, mostrarIntro, aoIntroVista, aoConcluir, aoNaoPosso, aoSair }) {
+export function TarefaFluxo({ missao, indice, reduzida = false, mostrarIntro, aoIntroVista, aoIniciarPratica, aoConcluir, aoNaoPosso, aoSair }) {
   const etapa = missao.etapas[indice];
   const total = missao.etapas.length;
   // Tarefa do recomendador: questionário de múltipla escolha (uma questão por passo) e,
@@ -61,6 +61,8 @@ export function TarefaFluxo({ missao, indice, reduzida = false, mostrarIntro, ao
   // hora em que a pessoa começou a prática (guardada para valer se ela sair e voltar)
   const [inicio, setInicio] = useState(() => (pratica ? inicioDe(etapa) : null));
   const [agora, setAgora] = useState(() => Date.now());
+  const [iniciando, setIniciando] = useState(false);
+  const [erroInicio, setErroInicio] = useState("");
   const libera = pratica ? liberaEm(etapa, inicio) : null;
   const liberada = !pratica || (libera != null && agora >= libera);
 
@@ -95,6 +97,22 @@ export function TarefaFluxo({ missao, indice, reduzida = false, mostrarIntro, ao
     window.addEventListener("keydown", aoTeclar);
     return () => window.removeEventListener("keydown", aoTeclar);
   }, [aoSair]);
+
+  async function comecarPratica() {
+    if (iniciando) return;
+    setErroInicio("");
+    setIniciando(true);
+    try {
+      const horario = etapa.recomendacaoId ? await aoIniciarPratica(etapa) : iniciar(etapa);
+      setInicio(horario);
+      setAgora(Date.now());
+      registrarEvento("pratica_iniciada", { etapa: etapa.id, minutos: minutosMinimos(etapa) });
+    } catch {
+      setErroInicio("Não foi possível registrar o início da prática. Tente novamente.");
+    } finally {
+      setIniciando(false);
+    }
+  }
 
   function avancar() {
     if (tela === PASSOS_INTRO[PASSOS_INTRO.length - 1]) aoIntroVista();
@@ -198,18 +216,15 @@ export function TarefaFluxo({ missao, indice, reduzida = false, mostrarIntro, ao
                 Esta tarefa é feita fora do app. Comece agora e volte depois de pelo menos {minutos} minutos para
                 responder às questões sobre como foi.
               </p>
+              {erroInicio && <p className="cartao-aviso" role="alert">{erroInicio}</p>}
               <div className="tarefa-acoes">
                 <button
                   type="button"
                   className="botao-primario"
-                  onClick={() => {
-                    const t = iniciar(etapa);
-                    setInicio(t);
-                    setAgora(t);
-                    registrarEvento("pratica_iniciada", { etapa: etapa.id, minutos });
-                  }}
+                  onClick={comecarPratica}
+                  disabled={iniciando}
                 >
-                  Começar a prática
+                  {iniciando ? "Registrando início…" : "Começar a prática"}
                 </button>
                 <button type="button" className="cartao-link" onClick={aoNaoPosso}>
                   Não consegui fazer agora

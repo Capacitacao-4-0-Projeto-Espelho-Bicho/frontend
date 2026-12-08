@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { getToken } from "../services/api";
 import {
   aplicarRecomendacoes,
   buscarRecomendacoes,
@@ -9,7 +10,6 @@ import {
   enviarPendentes,
   indexarPorHabilidade,
   paraResultado,
-  progressoSalvo,
   refazerRecomendacoes,
 } from "../services/recomendador";
 import { registrarEvento } from "../services/rastreio";
@@ -55,15 +55,16 @@ export function useRecomendacao(trilha, token) {
       .then((r) => {
         if (!vale()) return;
         const porId = indexarPorHabilidade(r?.habilidades);
-        setDados({ trilha, token, porId, tempo: r?.tempo ?? null, inicial: progressoSalvo(trilha, porId), erro: null });
+        setDados({ trilha, token, porId, tempo: r?.tempo ?? null, inicial: porId, erro: null });
       })
       .catch((erro) => {
         if (!vale()) return;
         registrarEvento("recomendacao_indisponivel", { status: erro.status ?? 0 });
-        setDados({ trilha, token, porId: VAZIO, tempo: null, inicial: null, erro });
+        setDados({ trilha, token, porId: VAZIO, tempo: null, inicial: {}, erro });
       });
     return () => {
       ativa = false;
+      if (minha === carga.current) carga.current += 1;
     };
   }, [trilha, token, extra]);
 
@@ -100,6 +101,16 @@ export function useRecomendacao(trilha, token) {
     },
     [trilha, extra, dados.tempo]
   );
+
+  const iniciar = useCallback(async (etapa) => {
+    const minhaCarga = carga.current;
+    const versaoInicial = versao.current;
+    const sub = await decidirRecomendacao(etapa.recomendacaoId, { status: "em_andamento" }, extra);
+    const inicio = Date.parse(sub?.tarefas?.find((r) => r.id === etapa.recomendacaoId)?.data_inicio);
+    if (!Number.isFinite(inicio)) throw new Error("O servidor não retornou o horário de início.");
+    if (getToken() === token && carga.current === minhaCarga && versao.current === versaoInicial) atualizar(sub);
+    return inicio;
+  }, [atualizar, extra, token]);
 
   // conclusão: respostas, utilidade e duração vão juntas, para não haver conclusão sem resultado
   const concluir = useCallback(
@@ -147,6 +158,7 @@ export function useRecomendacao(trilha, token) {
     inicial: pronta ? dados.inicial : null,
     tempo: pronta ? dados.tempo : null,
     escolherTempo,
+    iniciar,
     concluir,
     pular,
     recusar,

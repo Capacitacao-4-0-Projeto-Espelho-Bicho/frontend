@@ -16,10 +16,7 @@ import { request } from "./api";
 //     Substitui a seleção inteira. Competências retiradas ficam inativas, sem
 //     perder avaliações já feitas.
 //
-// Prioridade: o back-end ainda não guarda a ordem (a tabela usuario_competencia
-// não tem coluna de prioridade e o GET devolve a lista ordenada por ID). Por
-// isso, por enquanto, a tela de escolha envia só a prioridade 1 (ENVIADAS em
-// pages/Competencias.jsx). Detalhes de todas as rotas: docs/backend-api.md.
+// A ordem dos IDs enviados no PUT define a prioridade retornada pelo GET.
 
 export function listarEscolhidas(opcoes = {}) {
   return request("/api/usuarios/me/competencias", { auth: true, ...opcoes });
