@@ -2,7 +2,7 @@ import { createContext, useContext, useState, useCallback, useEffect, useMemo, u
 import { getToken, lerPayload, setToken, SESSAO_EXPIRADA } from "../services/api";
 import * as authService from "../services/auth";
 import * as nivelamento from "../services/nivelamento";
-import { gravarAtiva, lerAtiva, ordenar } from "../services/trilhaAtiva";
+import { gravarAtiva, lerAtiva } from "../services/trilhaAtiva";
 
 const AuthContext = createContext(null);
 const EMAIL_KEY = "usuario_email";
@@ -66,10 +66,7 @@ export function AuthProvider({ children }) {
   // outra sessão nunca vale para quem entrou depois.
   const [escolhas, setEscolhas] = useState({ token: null, lista: null });
   // null = ainda não sabemos; [] = ainda não escolheu (vai para /competencias)
-  const competenciasEscolhidas = useMemo(
-    () => (escolhas.token === token ? ordenar(escolhas.lista) : null),
-    [escolhas, token]
-  );
+  const competenciasEscolhidas = escolhas.token === token ? escolhas.lista : null;
   // Trilha aberta na Home e no nivelamento: a guardada, se ainda for uma das escolhidas,
   // senão a prioridade 1. `escolherTrilha` troca (botão do troféu ou seletor de trilhas).
   const [ativaId, setAtivaId] = useState(() => lerAtiva());

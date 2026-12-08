@@ -9,7 +9,7 @@ import {
 
 // As tarefas das sub-trilhas recomendadas e o progresso delas vêm da tabela recomendacao
 // (hooks/useRecomendacao.js); aqui só se lê o número de etapas feitas e as sub-trilhas fechadas.
-export function useEngajamento(token, trilha, setFeitas, setSubAtual, consultarEstado) {
+export function useEngajamento(token, trilha, consultarEstado) {
   const competenciaId = trilha?.id;
   const nivelOrigem = trilha?.nivelOrigem;
   const habilitado = Boolean(token && trilha);
@@ -23,25 +23,12 @@ export function useEngajamento(token, trilha, setFeitas, setSubAtual, consultarE
     let ativa = true;
     consultarProgresso(competenciaId, nivelOrigem).then((progresso) => {
       if (!ativa || getToken() !== token) return;
-      const feitas = {};
-      let subAtual = 0;
-      for (const sub of trilha.subtrilhas) {
-        const estado = progresso?.subtrilhas?.[String(sub.id)];
-        if (!estado) break;
-        const quantidade = estado.etapas_processadas;
-        if (!Number.isSafeInteger(quantidade) || quantidade < 0) break;
-        feitas[sub.id] = quantidade;
-        if (!estado.fechada) break;
-        subAtual++;
-      }
-      setFeitas(feitas);
-      setSubAtual(subAtual);
-      setLeitura({ escopo });
+      setLeitura({ escopo, progresso: progresso?.subtrilhas ?? {} });
     }).catch((erro) => {
       if (ativa && getToken() === token) setLeitura({ escopo, erro });
     });
     return () => { ativa = false; };
-  }, [escopo, token, trilha, competenciaId, nivelOrigem, setFeitas, setSubAtual, consultarEstado]);
+  }, [escopo, token, competenciaId, nivelOrigem, consultarEstado]);
 
   const salvar = useCallback((nome, dados) => {
     if (!escopo || getToken() !== token) return null;
@@ -62,6 +49,7 @@ export function useEngajamento(token, trilha, setFeitas, setSubAtual, consultarE
 
   return {
     habilitado,
+    progresso: consultarEstado && leitura?.escopo === escopo ? leitura.progresso : undefined,
     carregando: Boolean(escopo && consultarEstado && leitura?.escopo !== escopo),
     erro: escopo && (falhaAoSalvar === escopo
       ? "Parte do seu progresso ficou só nesta sessão. Não foi possível salvar na conta."

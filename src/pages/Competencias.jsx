@@ -1,4 +1,3 @@
-import { gravarOrdem } from "../services/trilhaAtiva";
 import { registrarSinalEngajamento } from "../services/engajamento";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -11,8 +10,7 @@ import "../styles/competencias.css";
 // A pessoa marca 3 das competências do catálogo (GET /api/competencias, hoje
 // são 10) na ordem de prioridade: a primeira marcada é a prioridade 1, e a
 // lista "Sua ordem de prioridade" permite trocar a ordem sem desmarcar.
-// A escolha é salva em PUT /api/usuarios/me/competencias com as 3. O back-end não
-// guarda a ordem, então ela fica no navegador (services/trilhaAtiva.js). A trilha
+// O PUT /api/usuarios/me/competencias grava as três escolhas na ordem escolhida. A trilha
 // aberta é a prioridade 1; ao fechá-la, o troféu leva à próxima. Depois de salvar,
 // a pessoa segue para o nivelamento da prioridade 1 (pages/Nivelamento.jsx).
 
@@ -136,7 +134,7 @@ export default function Competencias() {
   const [tentativa, setTentativa] = useState(0);
   // IDs na ordem de prioridade (posição 0 = prioridade 1). Se a sessão já
   // carregou escolhas salvas (ex.: vindo da Home), a tela começa com elas
-  // marcadas, na ordem do back-end (por ID, enquanto ele não guardar a prioridade).
+  // marcadas, na ordem salva no back-end.
   const [ordem, setOrdem] = useState(() =>
     (competenciasEscolhidas ?? []).slice(0, ESCOLHAS).map((c) => c.competencia_id)
   );
@@ -209,12 +207,11 @@ export default function Competencias() {
 
     setEnviando(true);
     try {
-      gravarOrdem(ordem);
-      escolherTrilha(ordem[0]);
       const lista = await salvarCompetenciasEscolhidas(ordem, {
         aoDemorar: () => setDemorando(true),
       });
-      const primeira = lista?.find((c) => c.competencia_id === ordem[0]);
+      const primeira = lista?.[0];
+      if (primeira) escolherTrilha(primeira.competencia_id);
       registrarSinalEngajamento("competencias_salvas");
       // A próxima tela é o nivelamento da trilha (a prioridade 1), no mesmo
       // layout. Se ele já foi feito (a pessoa voltou a uma competência que já

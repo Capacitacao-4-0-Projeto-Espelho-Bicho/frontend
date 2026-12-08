@@ -11,6 +11,7 @@ import { PainelAtividades } from "../components/PainelAtividades";
 import { TEMPOS_DIA } from "../data/missaoDemo";
 import { textoNiveis } from "../data/trilhas";
 import { useTrilha } from "../hooks/useTrilha";
+import { progressoSalvo } from "../services/recomendador";
 import { useRecomendacao } from "../hooks/useRecomendacao";
 import { TempoAgora } from "../components/TempoAgora";
 import { registrarEvento } from "../services/rastreio";
@@ -129,19 +130,20 @@ export default function Home() {
     setCartao(null);
   }, [token, trilhaId, trilha?.nivelOrigem]);
 
-  // Progresso salvo das tarefas recomendadas (tabela recomendacao): aplicado uma vez por carga,
-  // depois do reinício acima. Até lá a tela espera, para a URL e a retomada verem o progresso certo.
   const { inicial } = rec;
+  const temSubtrilhaModelo = Boolean(inicial && trilhaBase.subtrilhas.some((sub) => !inicial[sub.id]?.tarefas?.length));
+  const engajamento = useEngajamento(token, trilhaBase, temSubtrilhaModelo);
+  const { carregando: consultandoModelo, progresso: progressoModelo } = engajamento;
   const [inicialAplicado, setInicialAplicado] = useState(null);
   useEffect(() => {
-    if (!inicial) return;
-    setFeitas(inicial.feitas);
-    setSubAtual(inicial.subAtual);
+    if (!inicial || consultandoModelo) return;
+    const progresso = progressoSalvo(trilhaBase, inicial, progressoModelo);
+    setFeitas(progresso?.feitas ?? {});
+    setSubAtual(progresso?.subAtual ?? 0);
     setInicialAplicado(inicial);
-  }, [inicial]);
+  }, [trilhaBase, inicial, consultandoModelo, progressoModelo]);
 
-  const engajamento = useEngajamento(token, trilhaBase, setFeitas, setSubAtual, !rec.carregando && !inicial);
-  const carregandoProgresso = engajamento.carregando || rec.carregando || Boolean(inicial && inicialAplicado !== inicial);
+  const carregandoProgresso = consultandoModelo || rec.carregando || Boolean(inicial && inicialAplicado !== inicial);
   useTempoTrilha(
     engajamento.habilitado && !carregandoProgresso && visao === "trilha",
     engajamento.registrar,
@@ -803,6 +805,7 @@ export default function Home() {
         reduzida={tarefa.reduzida}
         mostrarIntro={!introVista}
         aoIntroVista={() => setIntroVista(true)}
+        aoIniciarPratica={rec.iniciar}
         aoConcluir={aoConcluir}
         aoNaoPosso={aoNaoPosso}
         aoSair={fecharTarefa}

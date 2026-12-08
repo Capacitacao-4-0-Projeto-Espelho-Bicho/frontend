@@ -11,9 +11,7 @@ import { getToken, lerPayload } from "./api";
 // códigos das 19 práticas ficam aqui também. Quando o tipo vier certo, a lista
 // pode sair.
 //
-// PROVISÓRIO: a hora em que a pessoa começou fica no navegador. O back-end ainda
-// não aceita o status "em_andamento" nem guarda a hora de início; quando aceitar,
-// iniciar() e inicioDe() passam a usar a recomendação na conta.
+// O início das práticas recomendadas vem da API. As demais usam o navegador.
 
 export const TIPO_PRATICA = "Prática real + autoavaliação";
 
@@ -46,6 +44,10 @@ function chave(etapa) {
 }
 
 export function inicioDe(etapa) {
+  if (etapa.recomendacaoId) {
+    const inicio = Date.parse(etapa.dataInicio);
+    return Number.isFinite(inicio) ? inicio : null;
+  }
   try {
     const v = Number(localStorage.getItem(chave(etapa)));
     return Number.isFinite(v) && v > 0 ? v : null;
@@ -68,6 +70,7 @@ export function liberaEm(etapa, inicio) {
 }
 
 export function esquecer(etapa) {
+  if (etapa.recomendacaoId) return;
   try {
     localStorage.removeItem(chave(etapa));
   } catch {

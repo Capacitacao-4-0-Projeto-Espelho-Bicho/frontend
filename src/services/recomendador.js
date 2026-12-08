@@ -160,6 +160,7 @@ export function paraEtapa(rec) {
     codigo: t.codigo,
     recomendacaoId: rec.id,
     status: rec.status,
+    dataInicio: rec.data_inicio ?? null,
     tipo: t.tipo,
     titulo: t.titulo,
     atividade: `${t.objetivo} ${t.instrucao}`,
@@ -201,21 +202,30 @@ export function contarFechadas(sub) {
 
 // Progresso salvo, para a Home continuar de onde a pessoa parou: tarefas feitas por sub-trilha e
 // a primeira sub-trilha ainda aberta. A confirmação da medalha não é gravada, então uma sub-trilha
-// com todas as tarefas feitas conta como fechada. `null` se nenhuma sub-trilha tem recomendação.
-export function progressoSalvo(trilha, porId) {
+// com todas as tarefas feitas conta como fechada. Nas sub-trilhas modelo, vale o progresso de engajamento.
+export function progressoSalvo(trilha, porId, progressoModelo = {}) {
   const feitas = {};
-  for (const s of trilha.subtrilhas) {
-    if (porId[s.id]?.tarefas?.length) feitas[s.id] = contarFechadas(porId[s.id]);
-  }
-  if (!Object.keys(feitas).length) return null;
+  const fechadas = new Set();
   // Uma sub-trilha com mais da metade das tarefas pulada não conta como fechada: a medalha pede
   // para refazer (components/EtapaCartao.jsx). Sem isso, pular tudo fechava a trilha.
   const puladaDemais = (tarefas) => {
     const concluidas = tarefas.filter((r) => r.status === "concluida").length;
     return tarefas.some((r) => r.status === "pulada") && concluidas < Math.ceil(tarefas.length / 2);
   };
-  const aberta = trilha.subtrilhas.findIndex(
-    (s) => feitas[s.id] === undefined || feitas[s.id] < porId[s.id].tarefas.length || puladaDemais(porId[s.id].tarefas)
-  );
+  for (const sub of trilha.subtrilhas) {
+    const tarefas = porId[sub.id]?.tarefas;
+    if (tarefas?.length) {
+      feitas[sub.id] = contarFechadas(porId[sub.id]);
+      if (feitas[sub.id] === tarefas.length && !puladaDemais(tarefas)) fechadas.add(sub.id);
+      continue;
+    }
+    const estado = progressoModelo[sub.id];
+    if (Number.isSafeInteger(estado?.etapas_processadas) && estado.etapas_processadas >= 0) {
+      feitas[sub.id] = Math.min(estado.etapas_processadas, sub.etapas.length);
+      if (estado.fechada) fechadas.add(sub.id);
+    }
+  }
+  if (!Object.keys(feitas).length) return null;
+  const aberta = trilha.subtrilhas.findIndex((sub) => !fechadas.has(sub.id));
   return { feitas, subAtual: aberta < 0 ? trilha.subtrilhas.length : aberta };
 }
