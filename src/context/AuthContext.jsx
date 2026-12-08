@@ -2,6 +2,7 @@ import { createContext, useContext, useState, useCallback, useEffect, useMemo, u
 import { getToken, lerPayload, setToken, SESSAO_EXPIRADA } from "../services/api";
 import * as authService from "../services/auth";
 import * as nivelamento from "../services/nivelamento";
+import { gravarAtiva, lerAtiva, ordenar } from "../services/trilhaAtiva";
 
 const AuthContext = createContext(null);
 const EMAIL_KEY = "usuario_email";
@@ -65,7 +66,20 @@ export function AuthProvider({ children }) {
   // outra sessão nunca vale para quem entrou depois.
   const [escolhas, setEscolhas] = useState({ token: null, lista: null });
   // null = ainda não sabemos; [] = ainda não escolheu (vai para /competencias)
-  const competenciasEscolhidas = escolhas.token === token ? escolhas.lista : null;
+  const competenciasEscolhidas = useMemo(
+    () => (escolhas.token === token ? ordenar(escolhas.lista) : null),
+    [escolhas, token]
+  );
+  // Trilha aberta na Home e no nivelamento: a guardada, se ainda for uma das escolhidas,
+  // senão a prioridade 1. `escolherTrilha` troca (botão do troféu ou seletor de trilhas).
+  const [ativaId, setAtivaId] = useState(() => lerAtiva());
+  useEffect(() => setAtivaId(lerAtiva()), [token]);
+  const competenciaAtiva =
+    competenciasEscolhidas?.find((c) => c.competencia_id === ativaId) ?? competenciasEscolhidas?.[0] ?? null;
+  const escolherTrilha = useCallback((id) => {
+    gravarAtiva(id);
+    setAtivaId(Number(id));
+  }, []);
 
   // Conta logada (GET /api/usuarios/me): nome, papel e perfil de prática. Também presa ao token.
   // estado: "carregando" | "ok" | "erro" (rede, ou back-end sem a rota: o front segue como antes)
@@ -181,6 +195,8 @@ export function AuthProvider({ children }) {
         entrar,
         sair,
         competenciasEscolhidas,
+        competenciaAtiva,
+        escolherTrilha,
         carregarCompetenciasEscolhidas,
         salvarCompetenciasEscolhidas,
         atualizarNivelamento,

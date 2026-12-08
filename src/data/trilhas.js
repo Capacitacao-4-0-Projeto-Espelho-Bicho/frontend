@@ -127,9 +127,19 @@ export function subtrilhasGenericas() {
   ].map((nome, i) => ({ id: `provisoria-${i + 1}`, nome, descricao: null, ordem: i + 1 }));
 }
 
+// Sub-trilha sem tarefas do recomendador usa o modelo, que tem 6 passos. As recomendadas têm até 3
+// e o modelo segue o mesmo padrão (relatório de testes de 07/12): o primeiro, a tarefa principal e o
+// último. Assim nenhuma sub-trilha fica com o dobro das outras.
+const MAX_TAREFAS = 3;
+function compactar(etapas) {
+  if (etapas.length <= MAX_TAREFAS) return etapas;
+  const principal = etapas.find((e) => e.obrigatoria) ?? etapas[Math.floor(etapas.length / 2)];
+  return [etapas[0], principal, etapas[etapas.length - 1]];
+}
+
 function montarSubtrilha(habilidade, { competencia, nivelOrigem, nivelAlvo }) {
   const escrita = habilidade.id === SUBTRILHA_COMUNICACAO.habilidadeId ? SUBTRILHA_COMUNICACAO : null;
-  const etapas = escrita?.etapas ?? tarefasPara(habilidade);
+  const etapas = compactar(escrita?.etapas ?? tarefasPara(habilidade));
   const minutos = etapas.reduce((soma, e) => soma + e.duracao, 0);
   return {
     id: habilidade.id,

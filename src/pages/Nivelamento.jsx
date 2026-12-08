@@ -55,12 +55,12 @@ function BotaoEnviar({ ocupado, rotuloOcupado, children, ...resto }) {
 }
 
 export default function Nivelamento() {
-  const { competenciasEscolhidas, carregarCompetenciasEscolhidas, atualizarNivelamento } = useAuth();
+  const { competenciasEscolhidas, competenciaAtiva, carregarCompetenciasEscolhidas, atualizarNivelamento } = useAuth();
   const navigate = useNavigate();
   const transicao = useTransicao();
 
   // a mesma competência que a Home usa como trilha
-  const escolhida = competenciasEscolhidas?.[0] ?? null;
+  const escolhida = competenciaAtiva;
   const competenciaId = escolhida?.competencia_id ?? null;
   const situacao = escolhida?.nivelamento?.status ?? "pendente";
 

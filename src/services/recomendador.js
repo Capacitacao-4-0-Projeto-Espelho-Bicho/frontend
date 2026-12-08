@@ -208,8 +208,14 @@ export function progressoSalvo(trilha, porId) {
     if (porId[s.id]?.tarefas?.length) feitas[s.id] = contarFechadas(porId[s.id]);
   }
   if (!Object.keys(feitas).length) return null;
+  // Uma sub-trilha com mais da metade das tarefas pulada não conta como fechada: a medalha pede
+  // para refazer (components/EtapaCartao.jsx). Sem isso, pular tudo fechava a trilha.
+  const puladaDemais = (tarefas) => {
+    const concluidas = tarefas.filter((r) => r.status === "concluida").length;
+    return tarefas.some((r) => r.status === "pulada") && concluidas < Math.ceil(tarefas.length / 2);
+  };
   const aberta = trilha.subtrilhas.findIndex(
-    (s) => feitas[s.id] === undefined || feitas[s.id] < porId[s.id].tarefas.length
+    (s) => feitas[s.id] === undefined || feitas[s.id] < porId[s.id].tarefas.length || puladaDemais(porId[s.id].tarefas)
   );
   return { feitas, subAtual: aberta < 0 ? trilha.subtrilhas.length : aberta };
 }

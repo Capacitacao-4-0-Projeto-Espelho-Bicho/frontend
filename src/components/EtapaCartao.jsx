@@ -104,6 +104,8 @@ export function Opcoes({ legenda, nome, opcoes, valor, aoMudar, foco }) {
   );
 }
 
+export const LIMITE_PULOS = 1;
+
 export function EtapaCartao({ missao, indice, estado, recusas, aoComecar, aoRecusar, aoFechar }) {
   const etapa = missao.etapas[indice];
   const total = missao.etapas.length;
@@ -190,6 +192,10 @@ export function EtapaCartao({ missao, indice, estado, recusas, aoComecar, aoRecu
   const bloqueada = estado === "bloqueada";
   const feita = estado === "feita";
   const segundaRecusa = (reduzida || !temReduzida) && recusas >= 1;
+  // Pular tem limite por sub-trilha: sem ele dava para fechar a trilha (e subir de nível)
+  // pulando quase tudo (relatório de testes de 07/12).
+  const pulos = missao.etapas.filter((e) => e.status === "pulada").length;
+  const podePular = pulos < LIMITE_PULOS;
 
   return moldura(
     <>
@@ -238,12 +244,18 @@ export function EtapaCartao({ missao, indice, estado, recusas, aoComecar, aoRecu
               Não posso realizar agora
             </button>
           )}
-          {segundaRecusa && !etapa.obrigatoria && (
+          {segundaRecusa && !etapa.obrigatoria && podePular && (
             <button type="button" className="cartao-link" onClick={() => aoRecusar({ pular: true })}>
               Pular esta tarefa por agora
             </button>
           )}
         </div>
+      )}
+      {segundaRecusa && !etapa.obrigatoria && !podePular && estado === "atual" && (
+        <p className="cartao-nota">
+          Você já pulou {LIMITE_PULOS === 1 ? "uma tarefa" : `${LIMITE_PULOS} tarefas`} nesta sub-trilha. Para
+          avançar, faça esta ou use "Não posso realizar agora" para receber outra.
+        </p>
       )}
       {segundaRecusa && etapa.obrigatoria && (
         <p className="cartao-nota">
@@ -259,6 +271,15 @@ export function EtapaCartao({ missao, indice, estado, recusas, aoComecar, aoRecu
       )}
     </>
   );
+}
+
+// Mais da metade das tarefas pulada: a medalha não sobe o nível.
+function puladasDemais(missao) {
+  const total = missao.etapas.length;
+  const feitas = missao.etapas.filter((e) => e.status === "concluida").length;
+  const puladas = missao.etapas.filter((e) => e.status === "pulada").length;
+  const minimo = Math.ceil(total / 2);
+  return puladas > 0 && feitas < minimo ? { feitas, minimo } : null;
 }
 
 // Fechamento da sub-trilha (medalha; item 7.3 da Especificação): a pessoa se posiciona entre os
@@ -304,6 +325,24 @@ export function TrofeuCartao({ missao, concluida, fechada = false, aoRefazer, ao
         </p>
         <div className="cartao-acoes">
           <button type="button" className="botao-secundario" onClick={aoFechar} data-foco="">
+            Fechar
+          </button>
+        </div>
+      </>
+    );
+  } else if (puladasDemais(missao)) {
+    const { feitas, minimo } = puladasDemais(missao);
+    conteudo = (
+      <>
+        <p className="cartao-aviso">
+          Você concluiu {feitas} de {missao.etapas.length} tarefas e pulou as outras. Para a medalha atualizar o
+          seu nível, faça pelo menos {minimo}.
+        </p>
+        <div className="cartao-acoes">
+          <button type="button" className="botao-primario" onClick={() => aoRefazer({ contexto: "mesmo", motivo: "puladas" })} data-foco="">
+            Refazer a sub-trilha
+          </button>
+          <button type="button" className="cartao-link" onClick={aoFechar}>
             Fechar
           </button>
         </div>
@@ -395,7 +434,7 @@ export function TrofeuCartao({ missao, concluida, fechada = false, aoRefazer, ao
 // Fechamento da trilha (a competência inteira): abre depois que todas as
 // sub-trilhas foram fechadas. O nível estimado vem das autoavaliações dos
 // medalhas das sub-trilhas; o oficial depende da próxima avaliação.
-export function TrilhaTrofeuCartao({ trilha, fechadas, aoFechar }) {
+export function TrilhaTrofeuCartao({ trilha, fechadas, outras = [], aoTrocar, aoEscolherMais, aoFechar }) {
   const total = trilha.subtrilhas.length;
   const concluida = fechadas >= total;
   const faltam = total - fechadas;
@@ -432,11 +471,41 @@ export function TrilhaTrofeuCartao({ trilha, fechadas, aoFechar }) {
           {faltam === 1 ? "Falta 1 sub-trilha." : `Faltam ${faltam} sub-trilhas.`}
         </p>
       )}
-      <div className="cartao-acoes">
-        <button type="button" className={concluida ? "botao-primario" : "botao-secundario"} onClick={aoFechar} data-foco="">
-          Fechar
-        </button>
-      </div>
+      {concluida && (() => {
+        const proxima = outras.find((t) => !t.fechada);
+        return (
+          <div className="cartao-acoes">
+            {proxima ? (
+              <button type="button" className="botao-primario" onClick={() => aoTrocar(proxima.id)} data-foco="">
+                Começar a trilha {proxima.nome}
+              </button>
+            ) : outras.length === 0 ? (
+              <button type="button" className="botao-primario" onClick={aoEscolherMais} data-foco="">
+                Escolher a próxima competência
+              </button>
+            ) : (
+              <p className="cartao-nota">Você fechou todas as trilhas que escolheu.</p>
+            )}
+            {outras
+              .filter((t) => t !== proxima)
+              .map((t) => (
+                <button key={t.id} type="button" className="cartao-link" onClick={() => aoTrocar(t.id)}>
+                  {t.fechada ? `Rever a trilha ${t.nome}` : `Ir para ${t.nome}`}
+                </button>
+              ))}
+            <button type="button" className="cartao-link" onClick={aoFechar}>
+              Fechar
+            </button>
+          </div>
+        );
+      })()}
+      {!concluida && (
+        <div className="cartao-acoes">
+          <button type="button" className="botao-secundario" onClick={aoFechar} data-foco="">
+            Fechar
+          </button>
+        </div>
+      )}
     </Moldura>
   );
 }

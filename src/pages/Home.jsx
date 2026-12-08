@@ -18,6 +18,7 @@ import { nivelamentoIndisponivel } from "../services/nivelamento";
 import { FundoHome, useTema } from "../components/FundoHome";
 import { LogoCerebro } from "../components/LogoCerebro";
 import { CarregandoTrilha } from "../components/CarregandoTrilha";
+import { lerFechadas, marcarFechada } from "../services/trilhaAtiva";
 import {
   IconeAtividades,
   IconeNotificacoes,
@@ -69,7 +70,7 @@ function ItemMenu({ item, atual, onEmBreve }) {
 }
 
 export default function Home() {
-  const { nome, token, sair: encerrar } = useAuth();
+  const { nome, token, sair: encerrar, competenciasEscolhidas, competenciaAtiva, escolherTrilha } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [params, setParams] = useSearchParams();
@@ -148,6 +149,22 @@ export default function Home() {
   const subtrilhas = trilha?.subtrilhas ?? [];
   const totalSubs = subtrilhas.length;
   const trilhaConcluida = Boolean(trilha) && subAtual >= totalSubs;
+  // Trilha fechada fica marcada, para o troféu e o seletor mostrarem a próxima.
+  useEffect(() => {
+    if (trilhaConcluida && !carregandoProgresso) marcarFechada(trilha.id);
+  }, [trilhaConcluida, carregandoProgresso, trilha?.id]);
+  const outrasTrilhas = (competenciasEscolhidas ?? [])
+    .filter((c) => c.competencia_id !== competenciaAtiva?.competencia_id)
+    .map((c) => ({ id: c.competencia_id, nome: c.nome, fechada: lerFechadas().includes(c.competencia_id) }));
+  function trocarTrilha(id) {
+    registrarEvento("trilha_trocada", { de: trilha?.id, para: id });
+    setCartao(null);
+    setTarefa(null);
+    setVisao("trilha");
+    escolherTrilha(id);
+    // a outra trilha pode ainda não ter nivelamento: a Home convida, como na primeira
+    window.scrollTo({ top: 0 });
+  }
 
   const subRetomada = subtrilhas[subAtual];
   const etapaRetomada = subRetomada?.etapas[feitas[subRetomada.id] ?? 0];
@@ -449,7 +466,15 @@ export default function Home() {
     // O cartão fecha enquanto isso e reabre com a tarefa nova.
     setCartao(null);
     rec.recusar(etapa, motivo, texto)
-      .then(() => subAbertaId.current === id && setCartao({ indice, estado: "atual" }))
+      .then((nova) => {
+        if (subAbertaId.current !== id) return;
+        // sem outra tarefa no catálogo, a vaga fica vazia: não reabre um cartão sem tarefa
+        if (nova?.tarefas && indice >= nova.tarefas.length) {
+          avisar("Não há outra tarefa para trocar agora. Siga para a próxima da sub-trilha.");
+          return;
+        }
+        setCartao({ indice, estado: "atual" });
+      })
       .catch((e) => avisar(`Não foi possível trocar a tarefa. ${e.message}`));
   }
 
@@ -609,6 +634,21 @@ export default function Home() {
               {textoNiveis(trilha)}.
               <span className="so-desktop"> Toque na sub-trilha atual para ver as tarefas dela.</span>
             </p>
+            {outrasTrilhas.length > 0 && (
+              <nav className="home-trilhas" aria-label="Suas trilhas">
+                <span>Suas trilhas:</span>
+                <button type="button" className="home-trilha-chip atual" aria-current="true">
+                  {trilha.competencia.nome}
+                </button>
+                {outrasTrilhas.map((t) => (
+                  <button key={t.id} type="button" className="home-trilha-chip" onClick={() => trocarTrilha(t.id)}>
+                    {t.nome}
+                    {t.fechada && <span className="so-leitor"> (fechada)</span>}
+                    {t.fechada && <span aria-hidden="true"> ✓</span>}
+                  </button>
+                ))}
+              </nav>
+            )}
             {convite && (
               <p className="home-nivelamento">
                 <span>{convite.texto}</span>
@@ -914,7 +954,14 @@ export default function Home() {
         />
       )}
       {cartao === "trofeu-trilha" && trilha && (
-        <TrilhaTrofeuCartao trilha={trilha} fechadas={Math.min(subAtual, totalSubs)} aoFechar={fecharCartao} />
+        <TrilhaTrofeuCartao
+          trilha={trilha}
+          fechadas={Math.min(subAtual, totalSubs)}
+          outras={outrasTrilhas}
+          aoTrocar={trocarTrilha}
+          aoEscolherMais={() => transicao(() => navigate("/competencias"), "sair")}
+          aoFechar={fecharCartao}
+        />
       )}
       {cartao === "lembretes" && (
         <LembretesCartao
@@ -924,7 +971,7 @@ export default function Home() {
           aoFechar={fecharCartao}
         />
       )}
-      {cartao && typeof cartao === "object" && sub && (
+      {cartao && typeof cartao === "object" && sub?.etapas[cartao.indice] && (
         <EtapaCartao
           key={`${sub.id}-${cartao.indice}-${cartao.estado}`}
           missao={sub}

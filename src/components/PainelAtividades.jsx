@@ -34,6 +34,10 @@ export function PainelAtividades({ trilha, subAtual, feitasDe, aoRetomar, aoAbri
   const total = atual.etapas.length;
   const feitas = feitasDe(indiceAtual);
   const pct = Math.round((feitas / total) * 100);
+  // O anel mostra a trilha inteira (sub-trilhas fechadas + a parte da atual), não só a
+  // sub-trilha aberta: antes ele zerava ao fechar a trilha (relatório de testes de 07/12).
+  const fracaoTrilha = trilhaConcluida ? 1 : (fechadas + feitas / total) / subtrilhas.length;
+  const pctTrilha = Math.round(fracaoTrilha * 100);
   const semTarefas = feitas >= total;
   const proxima = atual.etapas[Math.min(feitas, total - 1)];
 
@@ -47,8 +51,10 @@ export function PainelAtividades({ trilha, subAtual, feitasDe, aoRetomar, aoAbri
     <section className="atividades" aria-labelledby="atividades-titulo">
       <div className="atividades-resumo">
         <div className="atividades-anel-caixa">
-          <Anel valor={feitas / total} />
-          <span className="atividades-pct">{pct}%</span>
+          <Anel valor={fracaoTrilha} />
+          <span className="atividades-pct">
+            {pctTrilha}%<small>da trilha</small>
+          </span>
         </div>
         <div className="atividades-resumo-texto">
           <h1 id="atividades-titulo">Suas atividades</h1>

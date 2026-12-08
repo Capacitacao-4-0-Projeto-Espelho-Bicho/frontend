@@ -1,3 +1,4 @@
+import { gravarOrdem } from "../services/trilhaAtiva";
 import { registrarSinalEngajamento } from "../services/engajamento";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -10,15 +11,12 @@ import "../styles/competencias.css";
 // A pessoa marca 3 das competências do catálogo (GET /api/competencias, hoje
 // são 10) na ordem de prioridade: a primeira marcada é a prioridade 1, e a
 // lista "Sua ordem de prioridade" permite trocar a ordem sem desmarcar.
-// A escolha é salva em PUT /api/usuarios/me/competencias. O back-end ainda não
-// guarda a ordem (ver services/nivelamento.js), então por enquanto só a
-// prioridade 1 é enviada como competência escolhida. Depois de salvar, a pessoa
-// segue para o nivelamento dessa competência (pages/Nivelamento.jsx).
+// A escolha é salva em PUT /api/usuarios/me/competencias com as 3. O back-end não
+// guarda a ordem, então ela fica no navegador (services/trilhaAtiva.js). A trilha
+// aberta é a prioridade 1; ao fechá-la, o troféu leva à próxima. Depois de salvar,
+// a pessoa segue para o nivelamento da prioridade 1 (pages/Nivelamento.jsx).
 
 const ESCOLHAS = 3;
-// Quantas das escolhas, a partir da prioridade 1, vão para o back-end.
-// Quando ele guardar a prioridade, trocar para ESCOLHAS.
-const ENVIADAS = 1;
 
 function textoContagem(quantas) {
   if (quantas === 0) return `Nenhuma escolhida ainda. Escolha ${ESCOLHAS}.`;
@@ -128,7 +126,7 @@ function ListaPrioridades({ ordem, porId, aoMover }) {
 }
 
 export default function Competencias() {
-  const { sair, competenciasEscolhidas, salvarCompetenciasEscolhidas } = useAuth();
+  const { sair, competenciasEscolhidas, salvarCompetenciasEscolhidas, escolherTrilha } = useAuth();
   const navigate = useNavigate();
   const transicao = useTransicao();
 
@@ -211,14 +209,17 @@ export default function Competencias() {
 
     setEnviando(true);
     try {
-      const lista = await salvarCompetenciasEscolhidas(ordem.slice(0, ENVIADAS), {
+      gravarOrdem(ordem);
+      escolherTrilha(ordem[0]);
+      const lista = await salvarCompetenciasEscolhidas(ordem, {
         aoDemorar: () => setDemorando(true),
       });
+      const primeira = lista?.find((c) => c.competencia_id === ordem[0]);
       registrarSinalEngajamento("competencias_salvas");
       // A próxima tela é o nivelamento da trilha (a prioridade 1), no mesmo
       // layout. Se ele já foi feito (a pessoa voltou a uma competência que já
       // tinha escolhido), o cérebro do painel voa direto até o logo da Home.
-      if (lista?.[0]?.nivelamento?.status === "concluida") {
+      if (primeira?.nivelamento?.status === "concluida") {
         transicao(() => navigate("/", { replace: true }), "entrar");
       } else {
         navigate("/nivelamento", { replace: true });

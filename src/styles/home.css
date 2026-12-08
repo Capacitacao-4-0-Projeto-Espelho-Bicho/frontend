@@ -1885,3 +1885,30 @@ button.atividade-cartao:active,
     margin-top: var(--esp-5);
   }
 }
+
+/* Seletor das trilhas escolhidas (até 3 competências, uma aberta por vez) */
+.home-trilhas {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+.home-trilhas > span { color: rgba(255, 255, 255, 0.75); font-size: 0.9rem; }
+.home-trilha-chip {
+  font: inherit;
+  font-size: 0.9rem;
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.06);
+  color: #fff;
+  cursor: pointer;
+}
+.home-trilha-chip:hover { background: rgba(255, 255, 255, 0.14); }
+.home-trilha-chip:focus-visible { outline: 2px solid var(--cor-broto); outline-offset: 2px; }
+.home-trilha-chip.atual {
+  border-color: var(--cor-broto);
+  background: color-mix(in srgb, var(--cor-broto) 22%, transparent);
+  cursor: default;
+}

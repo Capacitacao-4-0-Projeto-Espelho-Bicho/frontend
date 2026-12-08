@@ -119,6 +119,20 @@ describe("conversões", () => {
     assert.equal(r.progressoSalvo(trilha, {}), null);
   });
 
+  test("progressoSalvo: sub-trilha com mais da metade pulada continua aberta", () => {
+    const trilha = trilhaModelo([11, 12]);
+    const porId = r.indexarPorHabilidade([
+      sub(11, [tarefaApi(1, "A", "pulada"), tarefaApi(2, "B", "pulada"), tarefaApi(3, "C", "concluida")]),
+      sub(12, [tarefaApi(4, "D", "concluida")]),
+    ]);
+    assert.equal(r.progressoSalvo(trilha, porId).subAtual, 0);
+    const meio = r.indexarPorHabilidade([
+      sub(11, [tarefaApi(1, "A", "pulada"), tarefaApi(2, "B", "concluida"), tarefaApi(3, "C", "concluida")]),
+      sub(12, [tarefaApi(4, "D", "concluida")]),
+    ]);
+    assert.equal(r.progressoSalvo(trilha, meio).subAtual, 2);
+  });
+
   test("paraResultado manda as ordens da questão e da alternativa", () => {
     const etapa = r.paraEtapa(tarefaApi(1, "A"));
     const res = r.paraResultado(etapa, { respostas: { 1: "B", 2: "D", 3: "A" }, utilidade: 4, duracaoSeg: 61.6 });

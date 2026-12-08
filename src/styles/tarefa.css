@@ -572,3 +572,11 @@ button.atividade-cartao:hover {
   color: var(--home-suave);
   font-size: var(--tipo-sm);
 }
+.atividades-pct small {
+  display: block;
+  font-size: 0.75rem;
+  font-weight: 500;
+  opacity: 0.8;
+  margin-top: 2px;
+}
+.atividades-pct { place-content: center; line-height: 1.1; text-align: center; }
