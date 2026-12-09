@@ -5,7 +5,9 @@ import { montarTrilha } from "../data/trilhas";
 
 // Trilha da Home: a competência que a pessoa escolheu (GET /api/usuarios/me/competencias)
 // e as habilidades dela como sub-trilhas (GET /api/competencias/{id}/habilidades).
-// O nível de partida vem do nivelamento concluído (pages/Nivelamento.jsx).
+// O nível é o nível em uso (`nivel_atual`): o modelo de nível do back-end o recalcula a cada
+// interação, com o nivelamento (pages/Nivelamento.jsx) como uma das entradas. Sem esse campo
+// (back-end anterior), vale o nivelamento concluído.
 // Usa a trilha aberta (services/trilhaAtiva.js): a prioridade 1 até a pessoa fechar a trilha
 // e passar para a próxima.
 export function useTrilha() {
@@ -18,7 +20,8 @@ export function useTrilha() {
   const aguardando = competenciasEscolhidas === null;
   const escolhida = competenciaAtiva;
   const id = escolhida?.competencia_id ?? null;
-  const nivel = escolhida?.nivelamento?.status === "concluida" ? escolhida.nivelamento.nivel : null;
+  const doNivelamento = escolhida?.nivelamento?.status === "concluida" ? escolhida.nivelamento.nivel : null;
+  const nivel = escolhida?.nivel_atual ?? doNivelamento;
   const nivelId = nivel?.id ?? null;
   const chave = `${id}:${nivelId}`;
 
@@ -65,5 +68,8 @@ export function useTrilha() {
   // convida para o nivelamento enquanto ele não estiver concluído
   const nivelamento = escolhida?.nivelamento ?? null;
 
-  return { trilha: atual, nivelamento, carregando: !atual && !erro, demorando, erro, recarregar };
+  // depois de 14 dias sem nada na competência, o back-end sugere recomeçar um nível abaixo
+  const sugestaoRetorno = escolhida?.sugestao_retorno ?? null;
+
+  return { trilha: atual, nivelamento, sugestaoRetorno, carregando: !atual && !erro, demorando, erro, recarregar };
 }

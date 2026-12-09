@@ -11,7 +11,7 @@ import { PainelAtividades } from "../components/PainelAtividades";
 import { TEMPOS_DIA } from "../data/missaoDemo";
 import { textoNiveis } from "../data/trilhas";
 import { useTrilha } from "../hooks/useTrilha";
-import { progressoSalvo } from "../services/recomendador";
+import { nivelMudou, progressoSalvo } from "../services/recomendador";
 import { useRecomendacao } from "../hooks/useRecomendacao";
 import { TempoAgora } from "../components/TempoAgora";
 import { registrarEvento } from "../services/rastreio";
@@ -71,7 +71,8 @@ function ItemMenu({ item, atual, onEmBreve }) {
 }
 
 export default function Home() {
-  const { nome, token, sair: encerrar, competenciasEscolhidas, competenciaAtiva, escolherTrilha } = useAuth();
+  const { nome, token, sair: encerrar, competenciasEscolhidas, competenciaAtiva, escolherTrilha, atualizarNivelAtual } =
+    useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [params, setParams] = useSearchParams();
@@ -83,7 +84,7 @@ export default function Home() {
       navigate("/login", { replace: true });
     }, "sair");
   const tema = useTema();
-  const { trilha: trilhaBase, nivelamento, demorando, erro, recarregar } = useTrilha();
+  const { trilha: trilhaBase, nivelamento, sugestaoRetorno, demorando, erro, recarregar } = useTrilha();
   // As sub-trilhas com recomendação (competência 3) trocam o modelo de tarefas pelas tarefas
   // que o back-end escolheu e gravou para a pessoa (hooks/useRecomendacao.js).
   const rec = useRecomendacao(trilhaBase, token);
@@ -95,7 +96,7 @@ export default function Home() {
     trilha && nivelamento && nivelamento.status !== "concluida" && !nivelamentoIndisponivel(trilha.id)
       ? nivelamento.status === "em_andamento"
         ? { texto: "Você começou o nivelamento e ainda não terminou.", acao: "Continuar o nivelamento" }
-        : { texto: "Sem o nivelamento, a trilha começa no nível 1.", acao: "Descobrir meu nível" }
+        : { texto: "Sem o nivelamento, o nível da trilha é uma estimativa.", acao: "Descobrir meu nível" }
       : null;
   const abrirNivelamento = () => {
     registrarEvento("nivelamento_pela_home", { status: nivelamento?.status });
@@ -119,6 +120,37 @@ export default function Home() {
   const timer = useRef();
   const fecharCartao = useCallback(() => setCartao(null), []);
   const tituloRef = useRef(null);
+
+  // O back-end recalcula o nível a cada ação (modelo de nível). Quando a resposta traz outro nível
+  // (ou a sugestão de volta mudou), a lista de competências é atualizada e a trilha é refeita no
+  // nível novo; isso espera não haver tarefa nem cartão aberto, para não fechar nada no meio.
+  const { nivelServidor } = rec;
+  const ocupada = Boolean(tarefa || cartao);
+  useEffect(() => {
+    if (ocupada || !trilhaBase || !nivelMudou(nivelServidor, competenciaAtiva)) return;
+    const antes = competenciaAtiva.nivel_atual?.id;
+    const depois = nivelServidor.nivel_atual?.id;
+    atualizarNivelAtual(trilhaBase.id, nivelServidor);
+    if (antes && depois && antes !== depois) {
+      registrarEvento("nivel_ajustado", { de: antes, para: depois });
+      avisar(`Seu nível nesta trilha agora é ${depois}. As próximas tarefas seguem esse nível.`);
+    }
+    // `avisar` é refeita a cada render e não muda o que este efeito decide
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ocupada, trilhaBase, nivelServidor, competenciaAtiva, atualizarNivelAtual]);
+
+  // Volta depois de uma ausência: a pessoa escolhe recomeçar um nível abaixo ou seguir no atual.
+  const [respondendoVolta, setRespondendoVolta] = useState(false);
+  function responderVolta(aceitar) {
+    registrarEvento("retorno_respondido", { aceitar, nivel: sugestaoRetorno?.nivel?.id });
+    setRespondendoVolta(true);
+    rec.responderRetorno(aceitar)
+      .then(() => {
+        if (!aceitar) avisar("Combinado: você segue no mesmo nível.");
+      })
+      .catch((e) => avisar(`Não foi possível salvar a sua resposta. ${e.message}`))
+      .finally(() => setRespondendoVolta(false));
+  }
 
   // O progresso é separado por conta, competência e nível de origem.
   const trilhaId = trilha?.id;
@@ -656,6 +688,22 @@ export default function Home() {
                 <span>{convite.texto}</span>
                 <button type="button" className="home-nivelamento-acao" onClick={abrirNivelamento}>
                   {convite.acao}
+                </button>
+              </p>
+            )}
+            {sugestaoRetorno && (
+              <p className="home-nivelamento">
+                <span>
+                  Que bom ver você de volta! Quer recomeçar com tarefas um pouco mais leves (nível{" "}
+                  {sugestaoRetorno.nivel.id})?
+                </span>
+                <button type="button" className="home-nivelamento-acao" disabled={respondendoVolta}
+                  onClick={() => responderVolta(true)}>
+                  Sim, tarefas mais leves
+                </button>
+                <button type="button" className="home-nivelamento-acao" disabled={respondendoVolta}
+                  onClick={() => responderVolta(false)}>
+                  Seguir no nível {trilha.nivelOrigem}
                 </button>
               </p>
             )}

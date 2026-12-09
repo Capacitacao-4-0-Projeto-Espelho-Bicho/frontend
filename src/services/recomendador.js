@@ -7,7 +7,11 @@ import { getToken, lerPayload, request } from "./api.js";
 // e o tempo usado ficam no banco. Assim a mesma conta vê as mesmas tarefas em qualquer aparelho.
 // Aqui só se chama a API e se converte a resposta para o formato de etapa da Home.
 //
-// Resposta de uma sub-trilha (habilidade):
+// As respostas da competência (GET, POST e /nivel/retorno) trazem também o nível em uso, que vem
+// do modelo de nível do back-end e é recalculado a cada interação:
+//   { competencia_id, tempo, nivel_atual: { id, nome, origem, chance_pelo_menos },
+//     sugestao_retorno: { nivel: { id, nome } } | null, habilidades: [sub-trilha] }
+// Resposta de uma sub-trilha (habilidade); `nivel` é o nível em uso depois da ação:
 //   { habilidade_id, nivel, tempo, rodada,
 //     tarefas: [{ id, ordem, status, regra, nota, nivel, tempo, ajustada,
 //                 tarefa: { atividade_id, codigo, nivel, tempo, duracao_min, tipo, titulo,
@@ -53,6 +57,11 @@ export async function carregarRecomendacoes(competenciaId, corpo = {}) {
 //        | { status: "recusada", motivo }
 export function decidirRecomendacao(id, decisao, corpo) {
   return chamar("PATCH", `recomendacoes/${id}`, { ...corpo, ...decisao });
+}
+
+// Resposta à sugestão de recomeçar um nível abaixo depois de uma ausência. Devolve o mesmo que o POST.
+export function responderRetorno(competenciaId, aceitar, corpo) {
+  return chamar("POST", `competencias/${competenciaId}/nivel/retorno`, { ...corpo, aceitar });
 }
 
 export function refazerRecomendacoes(habilidadeId, corpo) {
@@ -173,6 +182,25 @@ export function paraEtapa(rec) {
     // de onde veio a escolha (o rastreio guarda; é o rótulo do aprendizado futuro)
     recomendacao: { id: rec.id, regra: rec.regra, nota: rec.nota, nivel: rec.nivel, tempo: rec.tempo },
   };
+}
+
+// O nível que veio numa resposta: a da competência traz o nível em uso e a sugestão de volta;
+// a de uma sub-trilha (depois de concluir, recusar, pular...) só o número do nível.
+export function nivelDaResposta(r) {
+  if (r?.nivel_atual) return { nivel_atual: r.nivel_atual, sugestao_retorno: r.sugestao_retorno ?? null };
+  if (Number.isInteger(r?.nivel) && r?.habilidade_id) return { nivel_atual: { id: r.nivel } };
+  return null;
+}
+
+// O nível da resposta é outro que o da trilha na tela (ou a sugestão de volta mudou)?
+export function nivelMudou(info, competencia) {
+  // back-end sem o modelo de nível: a lista não tem nivel_atual e vale o nivelamento
+  if (!info || !competencia?.nivel_atual) return false;
+  const nivel = info.nivel_atual?.id ?? null;
+  const naTela = competencia.nivel_atual?.id ?? null;
+  const sugestao = info.sugestao_retorno === undefined ? undefined : info.sugestao_retorno?.nivel?.id ?? null;
+  return (nivel !== null && nivel !== naTela)
+    || (sugestao !== undefined && sugestao !== (competencia.sugestao_retorno?.nivel?.id ?? null));
 }
 
 // { habilidade_id: sub-trilha da API }

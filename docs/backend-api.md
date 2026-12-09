@@ -53,7 +53,8 @@ de novo a cada tarefa.
 | GET | `/api/atividades/{atividade_id}` | usuario, gestor, admin | Mostra uma atividade com questões; pontuações só para gestor/admin. | não usada |
 | POST | `/api/tarefas` | gestor, admin | Cria uma questão de nivelamento (tarefa) com 2 a 5 alternativas. | não usada |
 | GET | `/api/usuarios/me` | usuario, gestor, admin | Dados da conta logada (nome, e-mail, papel) e o perfil de prática, com o tempo. Na branch `feat/random-forest` do back-end. | `services/auth.js` (`context/AuthContext.jsx`: nome e papel; `/admin` só para gestor e admin) |
-| GET | `/api/usuarios/me/competencias` | usuario, gestor, admin | Lista as competências que a pessoa escolheu e a situação do nivelamento de cada uma. | `services/nivelamento.js` |
+| GET | `/api/usuarios/me/competencias` | usuario, gestor, admin | Lista as competências que a pessoa escolheu, a situação do nivelamento e o nível em uso (`nivel_atual`) de cada uma. | `services/nivelamento.js` |
+| POST | `/api/usuarios/me/competencias/{competencia_id}/nivel/retorno` | usuario, gestor, admin | Responde à sugestão de recomeçar um nível abaixo depois de uma ausência. Branch `feat/nivel-rf` do back-end. | `services/recomendador.js` (`pages/Home.jsx`) |
 | PUT | `/api/usuarios/me/competencias` | usuario, gestor, admin | Substitui a seleção de competências da pessoa. | `services/nivelamento.js` |
 | POST | `/api/usuarios/me/competencias/{competencia_id}/nivelamento` | usuario, gestor, admin | Inicia ou retoma o questionário de nivelamento de uma competência escolhida. | `services/nivelamento.js` (`pages/Nivelamento.jsx`) |
 | PUT | `/api/usuarios/me/nivelamentos/{avaliacao_id}/questoes/{tarefa_id}/resposta` | usuario, gestor, admin | Grava (ou troca) a alternativa escolhida numa questão do nivelamento. | `services/nivelamento.js` (`pages/Nivelamento.jsx`) |
@@ -242,11 +243,44 @@ usa isso para mandar a pessoa à tela de escolha depois do login.
       "status": "pendente | em_andamento | concluida",
       "avaliacao_id": null,
       "nivel": null
-    }
+    },
+    "nivel_atual": {
+      "id": 2, "nome": "Básico", "origem": "modelo | retorno | teste",
+      "chance_pelo_menos": [1.0, 0.89, 0.65, 0.23]
+    },
+    "sugestao_retorno": null
   }]
   ```
   `pendente` quando não há tentativa ou a última foi cancelada (`avaliacao_id` e `nivel`
   nulos). Em `concluida`, `nivel` é `{ "id", "nome" }`.
+
+  `nivel_atual` é o **nível em uso**: o que a Home mostra e o recomendador usa para escolher as
+  tarefas (branch `feat/nivel-rf` do back-end). Vem do modelo de nível (random forest `nivel_rf_v1`),
+  recalculado a cada interação a partir do nivelamento e do que a pessoa fez com as tarefas
+  (concluiu, recusou, pulou, pontuação, tempo). `nivelamento.nivel` continua sendo o resultado do
+  nivelamento. Sem histórico, os dois são iguais; sem nivelamento, o modelo estima (hoje, nível 2).
+  `chance_pelo_menos` é P(nível >= 1..4); o nível é o mais alto com 70% ou mais. `origem` é
+  `retorno` enquanto vale uma sugestão de volta aceita.
+
+  `sugestao_retorno` é `{ "nivel": { "id", "nome" } }` quando a pessoa voltou depois de 14 dias ou
+  mais sem nada na competência e ainda não respondeu: a Home pergunta se ela quer recomeçar um
+  nível abaixo (ver `POST .../nivel/retorno`). A ausência sozinha nunca baixa o nível.
+
+  As respostas das recomendações da competência (GET e POST) trazem os mesmos dois campos; as de
+  uma sub-trilha (concluir, recusar, pular, refazer, desfazer) trazem o nível novo em `nivel`.
+  Quando ele muda, o front atualiza a lista e refaz a trilha (`pages/Home.jsx`, sem fechar uma
+  tarefa ou cartão aberto).
+
+### POST `/api/usuarios/me/competencias/{competencia_id}/nivel/retorno`
+Resposta à sugestão de volta (`sugestao_retorno`). Branch `feat/nivel-rf` do back-end.
+
+- **Corpo:** `{ "aceitar": true | false }`.
+- `true`: o nível sugerido vale até 3 tarefas concluídas (ou até o modelo dar um nível ainda mais
+  baixo), e as tarefas ainda não começadas são trocadas. `false`: nada muda, e a sugestão só volta
+  depois de outra ausência.
+- **200** o mesmo que o POST das recomendações, com `nivel_atual` e `sugestao_retorno: null` ·
+  **400** `aceitar` ausente ou não booleano · **404** competência não escolhida ·
+  **409** não há sugestão pendente
 
 ### PUT `/api/usuarios/me/competencias`
 Substitui a seleção inteira da pessoa do token. A operação é atômica e idempotente.

@@ -277,4 +277,43 @@ describe("carregar ao abrir a Home (GET antes do POST)", () => {
     await r.carregarRecomendacoes(3, { nivel: 4 });
     assert.deepEqual(chamadas.map((c) => [c.url, c.corpo]), [[`${ROTA}?nivel=4`, undefined], [ROTA, { nivel: 4 }]]);
   });
+
+  test("resposta à sugestão de volta: POST em /nivel/retorno com aceitar", async () => {
+    respostas.push({ status: 200, corpo: lido(false) });
+    await r.responderRetorno(3, true, { nivel: 2 });
+    assert.deepEqual(chamadas, [
+      { url: "/api/usuarios/me/competencias/3/nivel/retorno", metodo: "POST", corpo: { nivel: 2, aceitar: true } },
+    ]);
+  });
+});
+
+describe("nível em uso (modelo de nível do back-end)", () => {
+  const competencia = {
+    competencia_id: 3,
+    nivel_atual: { id: 3, nome: "Intermediário", origem: "modelo" },
+    sugestao_retorno: null,
+  };
+
+  test("lê o nível da resposta da competência e da sub-trilha", () => {
+    const daCompetencia = { competencia_id: 3, nivel_atual: { id: 2 }, sugestao_retorno: null, habilidades: [] };
+    assert.deepEqual(r.nivelDaResposta(daCompetencia), { nivel_atual: { id: 2 }, sugestao_retorno: null });
+    assert.deepEqual(r.nivelDaResposta({ habilidade_id: 13, nivel: 2, tarefas: [] }), { nivel_atual: { id: 2 } });
+    assert.equal(r.nivelDaResposta({ competencia_id: 3, habilidades: [] }), null); // back-end anterior
+    assert.equal(r.nivelDaResposta(null), null);
+  });
+
+  test("só muda quando o nível ou a sugestão de volta mudam", () => {
+    assert.equal(r.nivelMudou({ nivel_atual: { id: 3 } }, competencia), false);
+    assert.equal(r.nivelMudou({ nivel_atual: { id: 2 } }, competencia), true);
+    assert.equal(r.nivelMudou({ nivel_atual: { id: 3 }, sugestao_retorno: null }, competencia), false);
+    assert.equal(r.nivelMudou({ nivel_atual: { id: 3 }, sugestao_retorno: { nivel: { id: 2 } } }, competencia), true);
+    // a resposta de uma sub-trilha não diz nada da sugestão
+    const comSugestao = { ...competencia, sugestao_retorno: { nivel: { id: 2 } } };
+    assert.equal(r.nivelMudou({ nivel_atual: { id: 3 } }, comSugestao), false);
+  });
+
+  test("back-end sem o modelo de nível não muda nada", () => {
+    assert.equal(r.nivelMudou({ nivel_atual: { id: 2 } }, { competencia_id: 3 }), false);
+    assert.equal(r.nivelMudou(null, competencia), false);
+  });
 });

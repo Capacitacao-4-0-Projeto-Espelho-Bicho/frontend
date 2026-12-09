@@ -9,8 +9,10 @@ import {
   desfazerRefazer,
   enviarPendentes,
   indexarPorHabilidade,
+  nivelDaResposta,
   paraResultado,
   refazerRecomendacoes,
+  responderRetorno as responderRetornoApi,
 } from "../services/recomendador";
 import { registrarEvento } from "../services/rastreio";
 
@@ -41,6 +43,11 @@ export function useRecomendacao(trilha, token) {
   const [dados, setDados] = useState({ trilha: null, token: null, porId: VAZIO, tempo: null, inicial: null, erro: null });
   const carga = useRef(0); // a carga da trilha atual; uma troca de trilha ou de conta descarta a anterior
   const versao = useRef(0); // uma ação descarta a busca de "trocar o tempo" que ainda estiver em andamento
+  // Nível em uso que veio na última resposta (o back-end o recalcula a cada ação). A Home o leva
+  // para a lista de competências quando não há tarefa nem cartão aberto, e a trilha é refeita.
+  const [nivel, setNivel] = useState({ trilha: null, info: null });
+  const trilhaAtual = useRef(trilha);
+  trilhaAtual.current = trilha;
 
   useEffect(() => {
     if (!trilha || !token) return undefined;
@@ -56,6 +63,7 @@ export function useRecomendacao(trilha, token) {
         if (!vale()) return;
         const porId = indexarPorHabilidade(r?.habilidades);
         setDados({ trilha, token, porId, tempo: r?.tempo ?? null, inicial: porId, erro: null });
+        setNivel({ trilha, info: nivelDaResposta(r) });
       })
       .catch((erro) => {
         if (!vale()) return;
@@ -77,7 +85,10 @@ export function useRecomendacao(trilha, token) {
   // resposta de uma ação: é mais nova que qualquer busca em andamento
   const atualizar = useCallback((sub) => {
     versao.current += 1;
-    if (sub?.habilidade_id) setDados((d) => ({ ...d, porId: { ...d.porId, [sub.habilidade_id]: sub } }));
+    if (sub?.habilidade_id) {
+      setDados((d) => ({ ...d, porId: { ...d.porId, [sub.habilidade_id]: sub } }));
+      setNivel({ trilha: trilhaAtual.current, info: nivelDaResposta(sub) });
+    }
     return sub;
   }, []);
 
@@ -94,6 +105,7 @@ export function useRecomendacao(trilha, token) {
         const r = await buscarRecomendacoes(trilha.id, { ...extra, tempo: faixa });
         if (minha !== versao.current) return;
         setDados((d) => ({ ...d, porId: indexarPorHabilidade(r?.habilidades), tempo: r?.tempo ?? faixa }));
+        setNivel({ trilha, info: nivelDaResposta(r) });
       } catch (erro) {
         if (minha === versao.current) setDados((d) => ({ ...d, tempo: anterior }));
         throw erro;
@@ -139,6 +151,22 @@ export function useRecomendacao(trilha, token) {
     [atualizar, extra]
   );
 
+  // Volta depois de uma ausência: aceitar a sugestão desce um nível (até 3 tarefas concluídas);
+  // recusar mantém o nível. As tarefas ainda não começadas vêm trocadas na resposta.
+  const responderRetorno = useCallback(
+    async (aceitar) => {
+      if (!trilha) return null;
+      const minha = ++versao.current;
+      const r = await responderRetornoApi(trilha.id, aceitar, extra);
+      if (minha === versao.current) {
+        setDados((d) => ({ ...d, porId: indexarPorHabilidade(r?.habilidades), tempo: r?.tempo ?? d.tempo }));
+      }
+      setNivel({ trilha, info: nivelDaResposta(r) });
+      return r;
+    },
+    [trilha, extra]
+  );
+
   // nova rodada com outras tarefas (se houver); "desfazer" volta à rodada anterior enquanto a
   // nova não tiver nenhuma tarefa decidida
   const refazer = useCallback(
@@ -157,7 +185,9 @@ export function useRecomendacao(trilha, token) {
     erro: pronta ? dados.erro : null,
     inicial: pronta ? dados.inicial : null,
     tempo: pronta ? dados.tempo : null,
+    nivelServidor: nivel.trilha === trilha ? nivel.info : null,
     escolherTempo,
+    responderRetorno,
     iniciar,
     concluir,
     pular,
