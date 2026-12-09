@@ -285,6 +285,16 @@ describe("carregar ao abrir a Home (GET antes do POST)", () => {
       { url: "/api/usuarios/me/competencias/3/nivel/retorno", metodo: "POST", corpo: { nivel: 2, aceitar: true } },
     ]);
   });
+
+  test("resposta à sugestão de mudança: POST em /nivel/mudanca com aceitar e o nível visto", async () => {
+    respostas.push({ status: 200, corpo: lido(false) }, { status: 409, corpo: { error: "A sugestão de nível mudou." } });
+    await r.responderMudanca(3, false, 2, {});
+    await assert.rejects(r.responderMudanca(3, true, 2, {}), (e) => e.status === 409);
+    assert.deepEqual(chamadas, [
+      { url: "/api/usuarios/me/competencias/3/nivel/mudanca", metodo: "POST", corpo: { aceitar: false, para: 2 } },
+      { url: "/api/usuarios/me/competencias/3/nivel/mudanca", metodo: "POST", corpo: { aceitar: true, para: 2 } },
+    ]);
+  });
 });
 
 describe("nível em uso (modelo de nível do back-end)", () => {
@@ -315,5 +325,27 @@ describe("nível em uso (modelo de nível do back-end)", () => {
   test("back-end sem o modelo de nível não muda nada", () => {
     assert.equal(r.nivelMudou({ nivel_atual: { id: 2 } }, { competencia_id: 3 }), false);
     assert.equal(r.nivelMudou(null, competencia), false);
+  });
+
+  const sugestao = { nivel: { id: 2, nome: "Básico" }, direcao: "descer", motivo: "Você recusou ou pulou três tarefas." };
+
+  test("lê a sugestão de mudança da competência e da sub-trilha, quando vem", () => {
+    const comSugestao = { nivel_atual: { id: 3 }, sugestao_retorno: null, sugestao_mudanca: sugestao };
+    assert.deepEqual(r.nivelDaResposta({ competencia_id: 3, ...comSugestao, habilidades: [] }), comSugestao);
+    assert.deepEqual(r.nivelDaResposta({ habilidade_id: 13, nivel: 3, tarefas: [], ...comSugestao }), comSugestao);
+    const semSugestao = { nivel_atual: { id: 3 }, sugestao_retorno: null, sugestao_mudanca: null };
+    assert.deepEqual(r.nivelDaResposta({ competencia_id: 3, ...semSugestao }), semSugestao);
+  });
+
+  test("muda quando a sugestão de mudança aparece, troca ou some", () => {
+    const comSugestao = { ...competencia, sugestao_mudanca: sugestao };
+    assert.equal(r.nivelMudou({ nivel_atual: { id: 3 }, sugestao_mudanca: sugestao }, competencia), true);
+    assert.equal(r.nivelMudou({ nivel_atual: { id: 3 }, sugestao_mudanca: { ...sugestao } }, comSugestao), false);
+    const outra = { ...sugestao, nivel: { id: 1, nome: "Iniciante" } };
+    assert.equal(r.nivelMudou({ nivel_atual: { id: 3 }, sugestao_mudanca: outra }, comSugestao), true);
+    assert.equal(r.nivelMudou({ nivel_atual: { id: 3 }, sugestao_mudanca: null }, comSugestao), true);
+    assert.equal(r.nivelMudou({ nivel_atual: { id: 3 }, sugestao_mudanca: null }, competencia), false);
+    // a resposta do back-end anterior não diz nada da sugestão de mudança
+    assert.equal(r.nivelMudou({ nivel_atual: { id: 3 } }, comSugestao), false);
   });
 });

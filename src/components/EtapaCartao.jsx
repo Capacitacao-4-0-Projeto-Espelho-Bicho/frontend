@@ -510,6 +510,56 @@ export function TrilhaTrofeuCartao({ trilha, fechadas, outras = [], aoTrocar, ao
   );
 }
 
+// Sugestão de mudar de nível: o modelo de nível do back-end dá outro nível que o nível em uso. O
+// cartão diz o motivo, em uma frase, e a pessoa escolhe mudar ou continuar no mesmo nível. Fechar
+// sem escolher deixa para depois: a sugestão volta na próxima vez que a Home abrir.
+export function NivelCartao({ trilha, atual, sugestao, respondendo, aoResponder, aoFechar }) {
+  const descer = sugestao.direcao === "descer";
+  const para = sugestao.nivel;
+  useEffect(() => medirTempo("cartao_nivel", { de: atual, para: para.id }), [atual, para.id]);
+  const titulo = (
+    <header className="cartao-topo">
+      <p className="cartao-sobre" id="nivel-rotulo">
+        Seu nível na trilha {trilha.competencia.nome}
+      </p>
+      <h2 className="cartao-titulo">{descer ? "Que tal tarefas um pouco mais leves?" : "Que tal um desafio maior?"}</h2>
+      <p className="cartao-meta">
+        <span>Agora: nível {atual}</span>
+        <span aria-hidden="true">·</span>
+        <span>
+          Sugerido: nível {para.id}
+          {para.nome ? ` (${para.nome})` : ""}
+        </span>
+      </p>
+    </header>
+  );
+  return (
+    <Moldura titulo={titulo} rotuloId="nivel-rotulo" aoFechar={aoFechar}>
+      {sugestao.motivo && <p className="cartao-aviso">{sugestao.motivo}</p>}
+      <p className="cartao-atividade">
+        {descer
+          ? `No nível ${para.id}, as próximas tarefas ficam mais leves.`
+          : `No nível ${para.id}, as próximas tarefas ficam mais desafiadoras.`}{" "}
+        As tarefas que você já começou não mudam.
+      </p>
+      <div className="cartao-acoes">
+        <button
+          type="button"
+          className="botao-primario"
+          disabled={respondendo}
+          onClick={() => aoResponder(true)}
+          data-foco=""
+        >
+          {descer ? "Descer" : "Subir"} para o nível {para.id}
+        </button>
+        <button type="button" className="cartao-link" disabled={respondendo} onClick={() => aoResponder(false)}>
+          Continuar no nível {atual}
+        </button>
+      </div>
+    </Moldura>
+  );
+}
+
 // Lembretes (sino): frases curtas e genéricas, que a pessoa contextualiza
 // sozinha. A quantidade por semana segue o tempo que ela informou.
 export function LembretesCartao({ lembretes, porSemana, aoAbrir, aoFechar }) {

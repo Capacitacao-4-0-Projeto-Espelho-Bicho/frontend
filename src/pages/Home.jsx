@@ -5,7 +5,7 @@ import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { useTransicao } from "../hooks/useTransicao";
 import { Trilha } from "../components/Trilha";
-import { EtapaCartao, LembretesCartao, TrilhaTrofeuCartao, TrofeuCartao } from "../components/EtapaCartao";
+import { EtapaCartao, LembretesCartao, NivelCartao, TrilhaTrofeuCartao, TrofeuCartao } from "../components/EtapaCartao";
 import { TarefaFluxo } from "../components/TarefaFluxo";
 import { PainelAtividades } from "../components/PainelAtividades";
 import { TEMPOS_DIA } from "../data/missaoDemo";
@@ -84,7 +84,7 @@ export default function Home() {
       navigate("/login", { replace: true });
     }, "sair");
   const tema = useTema();
-  const { trilha: trilhaBase, nivelamento, sugestaoRetorno, demorando, erro, recarregar } = useTrilha();
+  const { trilha: trilhaBase, nivelamento, sugestaoRetorno, sugestaoMudanca, demorando, erro, recarregar } = useTrilha();
   // As sub-trilhas com recomendação (competência 3) trocam o modelo de tarefas pelas tarefas
   // que o back-end escolheu e gravou para a pessoa (hooks/useRecomendacao.js).
   const rec = useRecomendacao(trilhaBase, token);
@@ -111,6 +111,7 @@ export default function Home() {
   const [feitas, setFeitas] = useState({}); // id da sub-trilha -> nº de tarefas concluídas
   const [recusas, setRecusas] = useState({}); // id da sub-trilha -> { índice da tarefa -> nº de recusas }
   // { indice, estado } (tarefa) | "trofeu" (sub-trilha) | "trofeu-trilha" | "lembretes"
+  // | "nivel" (sugestão de mudar de nível)
   const [cartao, setCartao] = useState(null);
   const [tempoDia, setTempoDia] = useState(""); // respondido no ponto de partida
   const [visao, setVisao] = useState("trilha"); // "trilha" | "atividades"
@@ -121,9 +122,10 @@ export default function Home() {
   const fecharCartao = useCallback(() => setCartao(null), []);
   const tituloRef = useRef(null);
 
-  // O back-end recalcula o nível a cada ação (modelo de nível). Quando a resposta traz outro nível
-  // (ou a sugestão de volta mudou), a lista de competências é atualizada e a trilha é refeita no
-  // nível novo; isso espera não haver tarefa nem cartão aberto, para não fechar nada no meio.
+  // O back-end recalcula o modelo de nível a cada ação. Quando a resposta traz outro nível em uso
+  // (a pessoa aceitou uma sugestão, ou um back-end anterior, que muda o nível sozinho) ou outra
+  // sugestão, a lista de competências é atualizada e a trilha é refeita no nível novo; isso espera
+  // não haver tarefa nem cartão aberto, para não fechar nada no meio.
   const { nivelServidor } = rec;
   const ocupada = Boolean(tarefa || cartao);
   useEffect(() => {
@@ -180,6 +182,55 @@ export default function Home() {
     engajamento.habilitado && !carregandoProgresso && visao === "trilha",
     engajamento.registrar,
   );
+
+  // Sugestão do modelo de nível (sugestao_mudanca): abre a janela com o motivo quando a trilha
+  // está pronta e não há tarefa nem cartão aberto. Respondida, não reabre até a lista de
+  // competências receber a resposta; fechada sem resposta, só volta na próxima visita à Home.
+  const nivelEmUso = competenciaAtiva?.nivel_atual?.id ?? null;
+  const chaveMudanca =
+    sugestaoMudanca && trilhaBase ? `${trilhaBase.id}:${nivelEmUso}>${sugestaoMudanca.nivel.id}` : null;
+  const [mudancaRespondida, setMudancaRespondida] = useState(null);
+  const [mudancaAdiada, setMudancaAdiada] = useState(null);
+  const [respondendoMudanca, setRespondendoMudanca] = useState(false);
+  useEffect(() => {
+    if (!chaveMudanca) setMudancaRespondida(null);
+  }, [chaveMudanca]);
+  useEffect(() => {
+    if (!chaveMudanca || ocupada || carregandoProgresso) return;
+    if (chaveMudanca === mudancaRespondida || chaveMudanca === mudancaAdiada) return;
+    registrarEvento("mudanca_nivel_exibida", {
+      de: nivelEmUso, para: sugestaoMudanca.nivel.id, direcao: sugestaoMudanca.direcao,
+    });
+    setCartao("nivel");
+  }, [chaveMudanca, ocupada, carregandoProgresso, mudancaRespondida, mudancaAdiada, nivelEmUso, sugestaoMudanca]);
+  // a sugestão sumiu da lista com a janela aberta (outra resposta a trouxe sem ela): fecha
+  useEffect(() => {
+    if (cartao === "nivel" && !chaveMudanca) setCartao(null);
+  }, [cartao, chaveMudanca]);
+
+  // Aceitar: a resposta traz o nível novo, e o efeito do nível (acima) refaz a trilha e avisa.
+  function responderMudanca(aceitar) {
+    const chave = chaveMudanca;
+    const de = nivelEmUso;
+    const para = sugestaoMudanca.nivel.id;
+    registrarEvento("mudanca_nivel_respondida", { aceitar, de, para, direcao: sugestaoMudanca.direcao });
+    setRespondendoMudanca(true);
+    rec.responderMudanca(aceitar, para)
+      .then(() => {
+        if (!aceitar) avisar(`Combinado: você continua no nível ${de}.`);
+      })
+      .catch((e) => avisar(`Não foi possível salvar a sua resposta. ${e.message}`))
+      .finally(() => {
+        setMudancaRespondida(chave);
+        setRespondendoMudanca(false);
+        setCartao((c) => (c === "nivel" ? null : c));
+      });
+  }
+  const adiarMudanca = useCallback(() => {
+    registrarEvento("mudanca_nivel_adiada", { de: nivelEmUso, para: sugestaoMudanca?.nivel?.id });
+    setMudancaAdiada(chaveMudanca);
+    setCartao(null);
+  }, [chaveMudanca, nivelEmUso, sugestaoMudanca]);
   const subtrilhas = trilha?.subtrilhas ?? [];
   const totalSubs = subtrilhas.length;
   const trilhaConcluida = Boolean(trilha) && subAtual >= totalSubs;
@@ -1032,6 +1083,16 @@ export default function Home() {
           aoComecar={aoComecar}
           aoRecusar={aoRecusar}
           aoFechar={fecharCartao}
+        />
+      )}
+      {cartao === "nivel" && sugestaoMudanca && trilha && (
+        <NivelCartao
+          trilha={trilha}
+          atual={nivelEmUso}
+          sugestao={sugestaoMudanca}
+          respondendo={respondendoMudanca}
+          aoResponder={responderMudanca}
+          aoFechar={adiarMudanca}
         />
       )}
 

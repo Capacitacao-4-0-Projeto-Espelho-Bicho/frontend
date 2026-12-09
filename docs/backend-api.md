@@ -55,6 +55,7 @@ de novo a cada tarefa.
 | GET | `/api/usuarios/me` | usuario, gestor, admin | Dados da conta logada (nome, e-mail, papel) e o perfil de prática, com o tempo. Na branch `feat/random-forest` do back-end. | `services/auth.js` (`context/AuthContext.jsx`: nome e papel; `/admin` só para gestor e admin) |
 | GET | `/api/usuarios/me/competencias` | usuario, gestor, admin | Lista as competências que a pessoa escolheu, a situação do nivelamento e o nível em uso (`nivel_atual`) de cada uma. | `services/nivelamento.js` |
 | POST | `/api/usuarios/me/competencias/{competencia_id}/nivel/retorno` | usuario, gestor, admin | Responde à sugestão de recomeçar um nível abaixo depois de uma ausência. Branch `feat/nivel-rf` do back-end. | `services/recomendador.js` (`pages/Home.jsx`) |
+| POST | `/api/usuarios/me/competencias/{competencia_id}/nivel/mudanca` | usuario, gestor, admin | Responde à sugestão do modelo de nível de mudar de nível (aceitar ou continuar no mesmo). Branch `feat/nivel-escolha` do back-end. | `services/recomendador.js` (`pages/Home.jsx`) |
 | PUT | `/api/usuarios/me/competencias` | usuario, gestor, admin | Substitui a seleção de competências da pessoa. | `services/nivelamento.js` |
 | POST | `/api/usuarios/me/competencias/{competencia_id}/nivelamento` | usuario, gestor, admin | Inicia ou retoma o questionário de nivelamento de uma competência escolhida. | `services/nivelamento.js` (`pages/Nivelamento.jsx`) |
 | PUT | `/api/usuarios/me/nivelamentos/{avaliacao_id}/questoes/{tarefa_id}/resposta` | usuario, gestor, admin | Grava (ou troca) a alternativa escolhida numa questão do nivelamento. | `services/nivelamento.js` (`pages/Nivelamento.jsx`) |
@@ -245,42 +246,66 @@ usa isso para mandar a pessoa à tela de escolha depois do login.
       "nivel": null
     },
     "nivel_atual": {
-      "id": 2, "nome": "Básico", "origem": "modelo | retorno | teste",
-      "chance_pelo_menos": [1.0, 0.89, 0.65, 0.23]
+      "id": 3, "nome": "Intermediário", "origem": "modelo | mantido | teste",
+      "chance_pelo_menos": [1.0, 0.77, 0.45, 0.04]
     },
-    "sugestao_retorno": null
+    "sugestao_retorno": null,
+    "sugestao_mudanca": {
+      "nivel": { "id": 2, "nome": "Básico" }, "direcao": "descer",
+      "motivo": "Você recusou ou pulou três tarefas nos últimos 14 dias."
+    }
   }]
   ```
   `pendente` quando não há tentativa ou a última foi cancelada (`avaliacao_id` e `nivel`
   nulos). Em `concluida`, `nivel` é `{ "id", "nome" }`.
 
   `nivel_atual` é o **nível em uso**: o que a Home mostra e o recomendador usa para escolher as
-  tarefas (branch `feat/nivel-rf` do back-end). Vem do modelo de nível (random forest `nivel_rf_v1`),
-  recalculado a cada interação a partir do nivelamento e do que a pessoa fez com as tarefas
-  (concluiu, recusou, pulou, pontuação, tempo). `nivelamento.nivel` continua sendo o resultado do
-  nivelamento. Sem histórico, os dois são iguais; sem nivelamento, o modelo estima (hoje, nível 2).
-  `chance_pelo_menos` é P(nível >= 1..4); o nível é o mais alto com 70% ou mais. `origem` é
-  `retorno` enquanto vale uma sugestão de volta aceita.
+  tarefas. Na branch `feat/nivel-escolha` do back-end, ele só muda por escolha da pessoa: o
+  nivelamento o define, e ele troca quando a pessoa aceita uma sugestão. O modelo de nível (random
+  forest `nivel_rf_v1`) é recalculado a cada interação a partir do nivelamento e do que a pessoa fez
+  com as tarefas (concluiu, recusou, pulou, pontuação, tempo). `nivelamento.nivel` continua sendo o
+  resultado do nivelamento; sem nivelamento, o modelo estima (hoje, nível 2). `chance_pelo_menos` é
+  P(nível >= 1..4) do modelo; o nível do modelo é o mais alto com 70% ou mais. `origem` é `modelo`
+  quando o nível em uso é o do modelo e `mantido` quando é outro. (Na `feat/nivel-rf`, o nível em
+  uso era sempre o do modelo, e `origem` era `retorno` enquanto valia uma volta aceita.)
+
+  `sugestao_mudanca` (`feat/nivel-escolha`) aparece quando o modelo dá outro nível e a pessoa ainda
+  não respondeu. Ela só vem depois de 3 tarefas concluídas, recusadas ou puladas desde o nivelamento
+  ou a última resposta, e nunca junto com `sugestao_retorno`. `direcao` é `descer` ou `subir`, e
+  `motivo` é uma frase curta com o que mais pesou na mudança. A Home abre uma janela, como a de
+  abrir uma tarefa, com o motivo e duas saídas (ver `POST .../nivel/mudanca`).
 
   `sugestao_retorno` é `{ "nivel": { "id", "nome" } }` quando a pessoa voltou depois de 14 dias ou
   mais sem nada na competência e ainda não respondeu: a Home pergunta se ela quer recomeçar um
   nível abaixo (ver `POST .../nivel/retorno`). A ausência sozinha nunca baixa o nível.
 
-  As respostas das recomendações da competência (GET e POST) trazem os mesmos dois campos; as de
-  uma sub-trilha (concluir, recusar, pular, refazer, desfazer) trazem o nível novo em `nivel`.
-  Quando ele muda, o front atualiza a lista e refaz a trilha (`pages/Home.jsx`, sem fechar uma
-  tarefa ou cartão aberto).
+  As respostas das recomendações da competência (GET e POST) trazem os mesmos campos. As de uma
+  sub-trilha (concluir, recusar, pular, refazer, desfazer) trazem o nível em uso em `nivel` e, na
+  `feat/nivel-escolha`, também `nivel_atual`, `sugestao_retorno` e `sugestao_mudanca`. Quando algo
+  disso muda, o front atualiza a lista, refaz a trilha se o nível mudou e abre a janela se houver
+  sugestão (`pages/Home.jsx`, sem fechar uma tarefa ou cartão aberto).
 
 ### POST `/api/usuarios/me/competencias/{competencia_id}/nivel/retorno`
 Resposta à sugestão de volta (`sugestao_retorno`). Branch `feat/nivel-rf` do back-end.
 
 - **Corpo:** `{ "aceitar": true | false }`.
-- `true`: o nível sugerido vale até 3 tarefas concluídas (ou até o modelo dar um nível ainda mais
-  baixo), e as tarefas ainda não começadas são trocadas. `false`: nada muda, e a sugestão só volta
-  depois de outra ausência.
+- `true`: o nível sugerido passa a ser o nível em uso, e as tarefas ainda não começadas são
+  trocadas. Depois de 3 tarefas, o modelo pode sugerir voltar ao nível de antes (`sugestao_mudanca`).
+  Na `feat/nivel-rf`, ele valia até 3 tarefas concluídas e o nível voltava sozinho. `false`: nada
+  muda, e a sugestão só volta depois de outra ausência.
 - **200** o mesmo que o POST das recomendações, com `nivel_atual` e `sugestao_retorno: null` ·
   **400** `aceitar` ausente ou não booleano · **404** competência não escolhida ·
   **409** não há sugestão pendente
+
+### POST `/api/usuarios/me/competencias/{competencia_id}/nivel/mudanca`
+Resposta à sugestão do modelo de nível (`sugestao_mudanca`). Branch `feat/nivel-escolha` do back-end.
+
+- **Corpo:** `{ "aceitar": true | false, "para": 2 }`. `para` (opcional) é o nível que a pessoa viu.
+- `true`: o nível sugerido passa a ser o nível em uso, e as tarefas ainda não começadas são
+  trocadas. `false`: o nível continua, e a sugestão pode voltar depois de mais 3 tarefas.
+- **200** o mesmo que o POST das recomendações, com `nivel_atual` e `sugestao_mudanca: null` ·
+  **400** `aceitar` não booleano ou `para` fora de 1 a 4 · **404** competência não escolhida ·
+  **409** não há sugestão pendente, ou ela mudou desde que a pessoa a viu (nada é gravado)
 
 ### PUT `/api/usuarios/me/competencias`
 Substitui a seleção inteira da pessoa do token. A operação é atômica e idempotente.
