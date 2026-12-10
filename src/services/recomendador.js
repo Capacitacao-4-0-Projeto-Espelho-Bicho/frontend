@@ -41,14 +41,19 @@ export function buscarRecomendacoes(competenciaId, corpo) {
   return chamar("POST", `competencias/${competenciaId}/recomendacoes`, corpo);
 }
 
+// Só leitura das tarefas gravadas: o GET não escolhe nem grava nada.
+export function lerRecomendacoes(competenciaId, corpo = {}) {
+  const query = corpo.nivel ? `?nivel=${encodeURIComponent(corpo.nivel)}` : "";
+  return request(`/api/usuarios/me/competencias/${competenciaId}/recomendacoes${query}`, { auth: true });
+}
+
 // Ao abrir a Home: primeiro só lê (GET, não grava nada). O POST só é chamado quando o back-end
 // diz que as tarefas gravadas estão `desatualizada`s: primeiro acesso (nada gravado ainda), vaga
 // vazia que já tem tarefa, ou nível/tempo diferentes dos usados na escolha (depois do
 // nivelamento, por exemplo). `corpo.nivel` (só no desenvolvimento) vai na query string.
 export async function carregarRecomendacoes(competenciaId, corpo = {}) {
-  const query = corpo.nivel ? `?nivel=${encodeURIComponent(corpo.nivel)}` : "";
   try {
-    const lido = await request(`/api/usuarios/me/competencias/${competenciaId}/recomendacoes${query}`, { auth: true });
+    const lido = await lerRecomendacoes(competenciaId, corpo);
     if (lido?.desatualizada === false) return lido;
   } catch (erro) {
     // back-end anterior, sem o GET (405): segue pelo POST como antes

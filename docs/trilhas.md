@@ -58,7 +58,7 @@ Trilha  = 1 competência (soft skill) escolhida pela pessoa
 
 | Nível | Fonte | Detalhe |
 |---|---|---|
-| Trilha | API: `GET /api/usuarios/me/competencias` | A Home usa a **primeira** competência escolhida. Na prática só há uma, porque `/competencias` envia só a prioridade 1 (`ENVIADAS` em `pages/Competencias.jsx`). |
+| Trilha | API: `GET /api/usuarios/me/competencias` | Uma trilha por competência escolhida, lado a lado na ordem de prioridade. A Home mostra uma por vez, e as setas rolam de uma para outra. Nenhuma fica bloqueada. |
 | Nível de partida | Mesma rota, `nivelamento.nivel` | Se `status === "concluida"`, a trilha vai do nível `nivel.id` para o seguinte. Sem nivelamento, vai do 1 para o 2. No nível 4 a pessoa trabalha para se manter. O nivelamento é feito em `/nivelamento` (`pages/Nivelamento.jsx`), logo depois da escolha das competências. |
 | Sub-trilhas | API: `GET /api/competencias/{id}/habilidades` | Ordenadas por `ordem`. O banco tem de 3 a 6 por competência, 46 no total (contagem em `backend-api.md`). **Não invente sub-trilhas:** se vier `[]`, a Home mostra 4 genéricas (`subtrilhasGenericas`) com um aviso. |
 | Tarefas | **Front**: `data/trilhas.js` | Provisório: o back-end não tem tarefas por habilidade. Ver abaixo. |
@@ -135,7 +135,7 @@ A Home tem dois níveis e usa o mesmo componente `Trilha` nos dois.
 | | Nível da trilha | Nível da sub-trilha |
 |---|---|---|
 | URL | `/` | `/?subtrilha=<id da habilidade>` |
-| Cabeçalho | Texto direto no céu ("Sua jornada começa aqui.") | Painel de vidro: "Voltar à trilha principal", selo "SUB-TRILHA i DE n", nome da trilha, progresso e uma medalha apagada até ser conquistada |
+| Cabeçalho | Direto no céu, o nome da trilha aberta | Painel de vidro: "Voltar à trilha principal", selo "SUB-TRILHA i DE n", nome da trilha, progresso e uma medalha apagada até ser conquistada |
 | Caminho | Faixa de ponta a ponta | Quadro com borda verde e curvas topográficas (`.home-trilha-sub`) |
 | Nós | Sub-trilhas: discos **azuis** com contador "k/n" (`selo`) | Tarefas: discos **verdes** |
 | Prêmio no fim | **Troféu**: fecha a trilha (`TrilhaTrofeuCartao`) | **Medalha**: fecha a sub-trilha (`TrofeuCartao`) |
@@ -195,6 +195,8 @@ A Home tem dois níveis e usa o mesmo componente `Trilha` nos dois.
 | `src/data/missaoDemo.js` | Tarefas escritas à mão da habilidade 20, `MOTIVOS_RECUSA`, `TEMPOS_DIA`, `MOTIVOS_NAO_ATINGIU`. |
 | `src/pages/Home.jsx` | Os dois níveis, a navegação pela URL, o estado do progresso, os lembretes e os cartões. |
 | `src/components/Trilha.jsx` | Caminho em SVG. Props: `variante`, `rotulo`, `rotuloTrofeu`, `textoBalao`. Cada item tem `id`, `tipo`, `titulo?`, `meta?`, `selo?`. |
+| `src/components/CarrosselTrilhas.jsx` | As trilhas escolhidas lado a lado, com as setas. Só a que está à vista aceita cliques e foco. |
+| `src/hooks/useVistasTrilhas.js` | O que o carrossel desenha de cada trilha. As que ainda não foram abertas são só lidas da API (GET), sem gravar nada. |
 | `src/components/IconesHome.jsx` | `DiscoNo` (`tom="azul"` ou `"verde"`), `Trofeu`, `Medalha` e as ilustrações dos nós. |
 | `src/components/EtapaCartao.jsx` | Cartão da tarefa, `TrofeuCartao` (medalha da sub-trilha), `TrilhaTrofeuCartao`, `LembretesCartao`. |
 | `src/components/TarefaFluxo.jsx` | Tela de uma tarefa: introdução (só na 1ª vez), a tarefa e a autoavaliação. |
@@ -213,8 +215,6 @@ A Home tem dois níveis e usa o mesmo componente `Trilha` nos dois.
 - **Trilha publicada e progresso** (tabelas `trilha`, `trilha_atividade`, `usuario_trilha` e
   `progresso_usuario` já existem no banco, sem rotas): trocar o estado em memória da Home
   (`subAtual`, `feitas`, `recusas`) por leitura e gravação na API.
-- **Prioridade das competências:** quando o back-end guardar a ordem, a Home pode deixar a
-  pessoa trocar de trilha. Hoje ela usa só a primeira.
 - **Reavaliação:** o troféu da trilha só mostra o nível estimado até existir essa rota.
 
 ## Como testar

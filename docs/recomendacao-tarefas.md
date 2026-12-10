@@ -10,6 +10,19 @@ Estado em 01/12/2026: o experimento foi feito e validado com **resultados simula
 ligado ao app nem ao back-end.** Experimento no commit `bab7771`, branch `worktree-tarefas-rf`
 (pasta `ml/tarefas_rf/`). Back-end conferido no commit `16bbbcd`.
 
+## A direção mudou (07/12/2026). Leia antes do resto
+
+A equipe decidiu que o random forest estima a chance de concluir em **cada nível (1 a 4)** e o app recomenda o **nível mais
+difícil acima de um limiar**. O histórico da pessoa vai alimentar o modelo. O modelo já existe fora do app, com dados simulados; nada está ligado. O plano vigente está na **seção 0 de `docs/recomendacao-tarefas.md`
+do back-end** (`../backend/` neste checkout); onde este arquivo divergir dele, vale o do back-end.
+
+O que falta no front para ligar o modelo (seção 0.8 de lá):
+
+- reenviar o evento de visualização quando falhar, e enviá-lo também quando o cartão abre depois de uma recusa ou por um
+  lembrete (`Home.jsx`);
+- medir o tempo ativo das práticas, sem as pausas (`TarefaFluxo.jsx`);
+- perguntar "quão difícil foi" nas tarefas recomendadas e enviar a resposta (o back-end ainda não tem onde gravar).
+
 ## Aplicado no front (competência 3), 02/12/2026: gravado no back-end
 
 **Fase 2 no front: a sub-trilha recomendada é escolhida e gravada pelo back-end** (`app/services/recomendador.py`, branch
@@ -77,9 +90,12 @@ recomendador.
 
 ## 1. Decisões já tomadas (usuário, 01/12/2026)
 
-- A tarefa recomendada tem o **nível da pessoa** (nível L), não L+1.
-- **Só o tempo** personaliza. Ambiente, recursos e interlocutores ficam de fora por enquanto.
-- Primeiro testar nas 60 tarefas de **Criatividade** (`tarefas_criatividade.csv`), antes de integrar.
+> **Parte substituída em 07/12/2026** (ver o aviso no início e a seção 0 do documento do back-end).
+
+- ~~A tarefa recomendada tem o **nível da pessoa** (nível L), não L+1.~~ Substituída.
+- ~~**Só o tempo** personaliza.~~ O histórico da pessoa vai influenciar o nível, alimentando o random forest. Ambiente,
+  recursos e interlocutores continuam de fora.
+- Primeiro testar nas 60 tarefas de **Criatividade** (`tarefas_criatividade.csv`), antes de integrar. Continua valendo.
 
 ## 2. Mapa de arquivos
 

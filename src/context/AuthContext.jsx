@@ -68,7 +68,7 @@ export function AuthProvider({ children }) {
   // null = ainda não sabemos; [] = ainda não escolheu (vai para /competencias)
   const competenciasEscolhidas = escolhas.token === token ? escolhas.lista : null;
   // Trilha aberta na Home e no nivelamento: a guardada, se ainda for uma das escolhidas,
-  // senão a prioridade 1. `escolherTrilha` troca (botão do troféu ou seletor de trilhas).
+  // senão a prioridade 1. `escolherTrilha` troca (botão do troféu ou setas da Home).
   const [ativaId, setAtivaId] = useState(() => lerAtiva());
   useEffect(() => setAtivaId(lerAtiva()), [token]);
   const competenciaAtiva =

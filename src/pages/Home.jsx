@@ -5,12 +5,14 @@ import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { useTransicao } from "../hooks/useTransicao";
 import { Trilha } from "../components/Trilha";
+import { CarrosselTrilhas } from "../components/CarrosselTrilhas";
 import { EtapaCartao, LembretesCartao, NivelCartao, TrilhaTrofeuCartao, TrofeuCartao } from "../components/EtapaCartao";
 import { TarefaFluxo } from "../components/TarefaFluxo";
 import { PainelAtividades } from "../components/PainelAtividades";
 import { TEMPOS_DIA } from "../data/missaoDemo";
-import { textoNiveis } from "../data/trilhas";
+import { contarFeitas, textoNiveis } from "../data/trilhas";
 import { useTrilha } from "../hooks/useTrilha";
+import { useVistasTrilhas } from "../hooks/useVistasTrilhas";
 import { nivelMudou, progressoSalvo } from "../services/recomendador";
 import { useRecomendacao } from "../hooks/useRecomendacao";
 import { TempoAgora } from "../components/TempoAgora";
@@ -43,7 +45,8 @@ import "../styles/tarefa.css";
 // aberta fica na URL (?subtrilha=<id da habilidade>), então o "voltar" do
 // navegador ou do celular leva de volta à trilha. As sub-trilhas abrem em ordem.
 // Competência e habilidades vêm da API (hooks/useTrilha.js); as tarefas, de
-// data/trilhas.js. O back-end ainda não tem rotas de tarefas, progresso,
+// data/trilhas.js. As trilhas das competências escolhidas ficam lado a lado, na ordem de
+// prioridade, e as setas rolam de uma para outra (components/CarrosselTrilhas.jsx). O back-end ainda não tem rotas de tarefas, progresso,
 // notificações, histórico, configurações nem busca: o progresso vive só na
 // memória desta tela. O sino (e "Notificações" no menu) abre os lembretes.
 
@@ -93,7 +96,8 @@ export default function Home() {
   // escolheu "Fazer depois" ou parou no meio). Some nesta aba se a API disse
   // que a competência ainda não tem as questões cadastradas.
   const convite =
-    trilha && nivelamento && nivelamento.status !== "concluida" && !nivelamentoIndisponivel(trilha.id)
+    competenciaAtiva && nivelamento && nivelamento.status !== "concluida"
+      && !nivelamentoIndisponivel(competenciaAtiva.competencia_id)
       ? nivelamento.status === "em_andamento"
         ? { texto: "Você começou o nivelamento e ainda não terminou.", acao: "Continuar o nivelamento" }
         : { texto: "Sem o nivelamento, o nível da trilha é uma estimativa.", acao: "Descobrir meu nível" }
@@ -241,15 +245,27 @@ export default function Home() {
   const outrasTrilhas = (competenciasEscolhidas ?? [])
     .filter((c) => c.competencia_id !== competenciaAtiva?.competencia_id)
     .map((c) => ({ id: c.competencia_id, nome: c.nome, fechada: lerFechadas().includes(c.competencia_id) }));
-  function trocarTrilha(id) {
-    registrarEvento("trilha_trocada", { de: trilha?.id, para: id });
+  // Altura do texto acima da faixa: guardada na troca, para as setas não saírem do lugar quando a
+  // outra trilha tem menos avisos.
+  const introRef = useRef(null);
+  const [alturaIntro, setAlturaIntro] = useState(0);
+  useEffect(() => {
+    const zerar = () => setAlturaIntro(0);
+    window.addEventListener("resize", zerar);
+    return () => window.removeEventListener("resize", zerar);
+  }, []);
+  // `aoTopo`: pelas setas a página fica onde está
+  function trocarTrilha(id, { aoTopo = true } = {}) {
+    registrarEvento("trilha_trocada", { de: competenciaAtiva?.competencia_id, para: id });
+    setAlturaIntro((h) => Math.max(h, introRef.current?.offsetHeight ?? 0));
     setCartao(null);
     setTarefa(null);
     setVisao("trilha");
     escolherTrilha(id);
     // a outra trilha pode ainda não ter nivelamento: a Home convida, como na primeira
-    window.scrollTo({ top: 0 });
+    if (aoTopo) window.scrollTo({ top: 0 });
   }
+  const rolarPara = (id) => trocarTrilha(id, { aoTopo: false });
 
   const subRetomada = subtrilhas[subAtual];
   const etapaRetomada = subRetomada?.etapas[feitas[subRetomada.id] ?? 0];
@@ -309,14 +325,18 @@ export default function Home() {
   }, [subAberta]);
   // tarefas concluídas de uma sub-trilha: as fechadas contam todas; as bloqueadas, nenhuma
   const feitasDe = useCallback(
-    (i) => {
-      const s = subtrilhas[i];
-      if (!s || i > subAtual) return 0;
-      if (i < subAtual) return s.etapas.length;
-      return Math.min(feitas[s.id] || 0, s.etapas.length);
-    },
+    (i) => contarFeitas(subtrilhas, subAtual, feitas, i),
     [subtrilhas, subAtual, feitas]
   );
+
+  // o que o carrossel desenha: a trilha aberta (quando pronta) e as outras escolhidas
+  const escolhidas = competenciasEscolhidas ?? [];
+  const idAtiva = competenciaAtiva?.competencia_id ?? null;
+  const indiceAtivo = escolhidas.findIndex((c) => c.competencia_id === idAtiva);
+  const pronta = Boolean(trilha) && !carregandoProgresso;
+  const aberta = pronta ? { trilha, subAtual, feitas } : null;
+  const guardadas = useVistasTrilhas(competenciasEscolhidas, idAtiva, aberta);
+  const vistas = aberta ? { ...guardadas, [idAtiva]: aberta } : guardadas;
 
   // menu do celular fecha com Esc
   useEffect(() => {
@@ -693,46 +713,47 @@ export default function Home() {
   );
 
   function nivelTrilha() {
-    const atual = subtrilhas[Math.min(subAtual, totalSubs - 1)];
-    const parcial = trilhaConcluida ? 0 : feitasDe(subAtual) / atual.etapas.length;
-    const progresso = (Math.min(subAtual, totalSubs) + parcial) / totalSubs;
-    const itens = subtrilhas.map((s, i) => ({
-      id: `sub-${s.id}`,
-      tipo: s.nome,
-      meta: `${feitasDe(i)} de ${s.etapas.length} tarefas`,
-      // contador sempre visível: cada nó guarda as tarefas de uma sub-trilha
-      selo: i <= subAtual ? `${feitasDe(i)}/${s.etapas.length}` : null,
-    }));
+    // sem `vista`, a trilha para a qual se rolou ainda está chegando
+    const vista = vistas[idAtiva];
+    const subs = vista?.trilha.subtrilhas ?? [];
+    const total = subs.length;
+    const fechadas = Math.min(vista?.subAtual ?? 0, total);
+    const concluida = Boolean(vista) && vista.subAtual >= total;
+    const atual = subs[Math.min(fechadas, total - 1)];
+    const parcial = !vista || concluida
+      ? 0
+      : contarFeitas(subs, vista.subAtual, vista.feitas, vista.subAtual) / atual.etapas.length;
+    const progresso = total ? (fechadas + parcial) / total : 0;
     return (
       <>
-        <section className="home-intro">
+        <section
+          className="home-intro"
+          ref={introRef}
+          style={alturaIntro ? { minHeight: alturaIntro, alignContent: "start" } : undefined}
+        >
           <div className="home-intro-texto">
             <h1 ref={tituloRef} tabIndex={-1}>
-              Sua jornada começa aqui.
+              {competenciaAtiva.nome}
             </h1>
-            <p>
-              Trilha <strong>{trilha.competencia.nome}</strong>: {totalSubs} sub-trilhas, uma para cada habilidade
-              da competência. Cada sub-trilha tem tarefas curtas e termina numa medalha; o troféu fecha a
-              trilha.
-            </p>
-            <p>
-              {textoNiveis(trilha)}.
-              <span className="so-desktop"> Toque na sub-trilha atual para ver as tarefas dela.</span>
-            </p>
-            {outrasTrilhas.length > 0 && (
-              <nav className="home-trilhas" aria-label="Suas trilhas">
-                <span>Suas trilhas:</span>
-                <button type="button" className="home-trilha-chip atual" aria-current="true">
-                  {trilha.competencia.nome}
+            {vista && (
+              <>
+                <p>
+                  {total} sub-trilhas, uma para cada habilidade da competência. Cada sub-trilha tem tarefas
+                  curtas e termina numa medalha; o troféu fecha a trilha.
+                </p>
+                <p>
+                  {textoNiveis(vista.trilha)}.
+                  <span className="so-desktop"> Toque na sub-trilha atual para ver as tarefas dela.</span>
+                </p>
+              </>
+            )}
+            {erro && !pronta && (
+              <div className="home-carga-erro" role="alert">
+                <p>Não foi possível carregar esta trilha. {erro}</p>
+                <button type="button" className="home-nivelamento-acao" onClick={recarregar}>
+                  Tentar de novo
                 </button>
-                {outrasTrilhas.map((t) => (
-                  <button key={t.id} type="button" className="home-trilha-chip" onClick={() => trocarTrilha(t.id)}>
-                    {t.nome}
-                    {t.fechada && <span className="so-leitor"> (fechada)</span>}
-                    {t.fechada && <span aria-hidden="true"> ✓</span>}
-                  </button>
-                ))}
-              </nav>
+              </div>
             )}
             {convite && (
               <p className="home-nivelamento">
@@ -742,19 +763,19 @@ export default function Home() {
                 </button>
               </p>
             )}
-            {sugestaoRetorno && (
+            {sugestaoRetorno && vista && (
               <p className="home-nivelamento">
                 <span>
                   Que bom ver você de volta! Quer recomeçar com tarefas um pouco mais leves (nível{" "}
                   {sugestaoRetorno.nivel.id})?
                 </span>
-                <button type="button" className="home-nivelamento-acao" disabled={respondendoVolta}
+                <button type="button" className="home-nivelamento-acao" disabled={respondendoVolta || !pronta}
                   onClick={() => responderVolta(true)}>
                   Sim, tarefas mais leves
                 </button>
-                <button type="button" className="home-nivelamento-acao" disabled={respondendoVolta}
+                <button type="button" className="home-nivelamento-acao" disabled={respondendoVolta || !pronta}
                   onClick={() => responderVolta(false)}>
-                  Seguir no nível {trilha.nivelOrigem}
+                  Seguir no nível {vista.trilha.nivelOrigem}
                 </button>
               </p>
             )}
@@ -777,7 +798,7 @@ export default function Home() {
                 </button>
               </p>
             )}
-            {trilha.provisoria && (
+            {vista?.trilha.provisoria && (
               <p className="home-nota">
                 Esta competência ainda não tem habilidades cadastradas, então as sub-trilhas são provisórias.
               </p>
@@ -790,27 +811,29 @@ export default function Home() {
             <span style={{ transform: `scaleX(${Math.max(progresso, 0.02)})` }} />
           </span>
           <span className="progresso-texto">
-            <b>
-              {Math.min(subAtual, totalSubs)} de {totalSubs}
-            </b>{" "}
-            sub-trilhas fechadas.{" "}
-            {trilhaConcluida ? "Falta o fechamento da trilha no troféu." : `Agora: ${atual.nome}.`}
+            {vista ? (
+              <>
+                <b>
+                  {fechadas} de {total}
+                </b>{" "}
+                sub-trilhas fechadas.{" "}
+                {concluida ? "Falta o fechamento da trilha no troféu." : `Agora: ${atual.nome}.`}
+              </>
+            ) : (
+              "Carregando a trilha…"
+            )}
           </span>
         </div>
 
-        <section className="home-trilha" aria-label={`Trilha ${trilha.competencia.nome}: sub-trilhas`}>
-          <Trilha
-            key="nivel-trilha"
-            variante="trilha"
-            etapas={itens}
-            etapaAtual={subAtual}
-            onEtapa={(item, estado) => aoClicarSubtrilha(itens.indexOf(item), estado)}
-            onTrofeu={() => setCartao("trofeu-trilha")}
-            rotulo="Sub-trilha"
-            rotuloTrofeu="Troféu: fechamento da trilha"
-            textoBalao={feitasDe(subAtual) > 0 ? "Continuar" : "Abrir"}
-          />
-        </section>
+        <CarrosselTrilhas
+          competencias={escolhidas}
+          indice={indiceAtivo}
+          vistas={vistas}
+          pronta={pronta}
+          aoTrocar={rolarPara}
+          aoClicarSubtrilha={aoClicarSubtrilha}
+          aoClicarTrofeu={() => setCartao("trofeu-trilha")}
+        />
       </>
     );
   }
@@ -910,6 +933,9 @@ export default function Home() {
         aoSair={fecharTarefa}
       />
     );
+  } else if (visao === "trilha" && idNaUrl == null && indiceAtivo >= 0 && Object.keys(vistas).length > 0) {
+    // o carrossel fica na tela enquanto a trilha para a qual se rolou carrega
+    principal = nivelTrilha();
   } else if (!trilha) {
     principal = carregamento;
   } else if (carregandoProgresso) {

@@ -45,6 +45,7 @@ src/
   components/FormularioAtividade.jsx, TabelaAtividades.jsx  partes do painel admin
   hooks/useCatalogo.js   carrega o catálogo do painel admin uma única vez
   hooks/useTrilha.js     trilha da Home: competência escolhida + habilidades dela (sub-trilhas)
+  hooks/useVistasTrilhas.js  caminho e progresso das outras trilhas escolhidas, para o carrossel
   data/trilhas.js        monta trilha -> sub-trilhas -> tarefas a partir da API (modelo de tarefas provisório)
   data/missaoDemo.js     tarefas escritas à mão da habilidade 20 e listas fixas (motivos, tempo por dia)
   constants/atividade.js opções, validação e payload do cadastro de tarefas
@@ -55,6 +56,7 @@ src/
   pages/                 Login, Cadastro, Home
   styles/home.css        estilo da Home (Figma "HOME PAGE", SCRUM-78)
   components/Trilha.jsx  caminho da Home (SVG, nós e troféu clicáveis), usado nos dois níveis
+  components/CarrosselTrilhas.jsx  trilhas escolhidas lado a lado, com setas para rolar entre elas
   components/IconesHome.jsx  ícones, nós e troféu da Home em SVG
   styles/global.css      tokens de cor e estilo
 ```
