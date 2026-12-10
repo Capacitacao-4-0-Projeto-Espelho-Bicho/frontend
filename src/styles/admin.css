@@ -383,3 +383,85 @@
     transition: none;
   }
 }
+
+/* Abas: perguntas de nivelamento | atividades práticas */
+.admin-abas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.admin-aba {
+  font: inherit;
+  font-weight: 600;
+  padding: 10px 18px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(255, 255, 255, 0.06);
+  color: #fff;
+  cursor: pointer;
+}
+.admin-aba:hover { background: rgba(255, 255, 255, 0.14); }
+.admin-aba:focus-visible { outline: 2px solid var(--cor-broto); outline-offset: 2px; }
+.admin-aba.atual {
+  border-color: var(--cor-broto);
+  background: color-mix(in srgb, var(--cor-broto) 24%, transparent);
+}
+.admin-ajuda {
+  margin: 0 0 16px;
+  font-size: 0.9rem;
+  line-height: 1.5;
+  color: rgba(255, 255, 255, 0.75);
+}
+.admin-nota { margin-bottom: 16px; }
+
+.admin-alternativas {
+  border: 0;
+  padding: 0;
+  margin: 8px 0 16px;
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.admin-alternativas legend {
+  font-weight: 600;
+  margin-bottom: 4px;
+  padding: 0;
+}
+.admin-alternativa {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 5.5rem auto;
+  align-items: center;
+  gap: 8px;
+}
+.admin-alternativa input {
+  font: inherit;
+  min-width: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(0, 0, 0, 0.25);
+  color: #fff;
+}
+.admin-alternativa input:focus { outline: 2px solid var(--cor-broto); outline-offset: 1px; }
+.admin-alternativa .admin-pontos { text-align: right; font-variant-numeric: tabular-nums; }
+.admin-alternativa span { font-size: 0.85rem; color: rgba(255, 255, 255, 0.7); }
+.admin-alternativas-acoes { display: flex; flex-wrap: wrap; gap: 12px; }
+
+.admin-questoes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+.admin-questoes li {
+  display: grid;
+  gap: 4px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+.admin-questao-sub { font-size: 0.8rem; color: var(--cor-broto); }
+.admin-questao-alts { font-size: 0.85rem; color: rgba(255, 255, 255, 0.7); }

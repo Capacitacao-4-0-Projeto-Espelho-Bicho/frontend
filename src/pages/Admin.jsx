@@ -6,13 +6,17 @@ import { listarAtividades } from "../services/atividades";
 import { FundoHome, useTema } from "../components/FundoHome";
 import { FormularioAtividade } from "../components/FormularioAtividade";
 import { TabelaAtividades } from "../components/TabelaAtividades";
+import { FormularioNivelamento } from "../components/FormularioNivelamento";
 import "../styles/home.css";
 import "../styles/fundos.css";
 import "../styles/moderno.css";
 import "../styles/admin.css";
 
-// Painel admin (mockup "Painel de Controle e Gestão"): cadastra tarefas
-// práticas (POST /api/atividades) e lista as já cadastradas.
+// Painel admin (mockup "Painel de Controle e Gestão"), em duas abas:
+// - Nivelamento: cadastra perguntas de nivelamento (POST /api/tarefas). Sem elas o
+//   nivelamento da competência fica "ainda não está pronto" (relatório de testes de 07/12).
+// - Atividades: o cadastro antigo (POST /api/atividades). As trilhas usam as tarefas do
+//   recomendador, que não têm rota de cadastro, então o que entra aqui não aparece nelas.
 // Só gestor e admin chegam aqui: App.jsx protege a rota com o papel de GET /api/usuarios/me.
 // Se a conta não puder ser lida (back-end sem a rota), a página abre e o 403 da API protege.
 
@@ -38,6 +42,8 @@ export default function Admin() {
   const [tentativaLista, setTentativaLista] = useState(0);
   const [aviso, setAviso] = useState("");
   const timer = useRef();
+  const [aba, setAba] = useState("nivelamento");
+  const [questoes, setQuestoes] = useState([]); // cadastradas nesta visita (não há GET)
 
   useEffect(() => {
     let ativo = true;
@@ -62,6 +68,13 @@ export default function Admin() {
   const aoCadastrar = useCallback((nova) => {
     setAtividades((lista) => [nova, ...lista.filter((a) => a.id !== nova.id)]);
     setAviso("Tarefa cadastrada e publicada.");
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => setAviso(""), 4000);
+  }, []);
+
+  const aoCadastrarQuestao = useCallback((nova) => {
+    setQuestoes((lista) => [nova, ...lista]);
+    setAviso("Pergunta de nivelamento cadastrada.");
     clearTimeout(timer.current);
     timer.current = setTimeout(() => setAviso(""), 4000);
   }, []);
@@ -99,7 +112,7 @@ export default function Admin() {
 
         <section className="admin-titulo">
           <h1>Painel de controle e gestão</h1>
-          <p>Gerenciamento de competências socioemocionais, sub-trilhas e registro de microatividades práticas.</p>
+          <p>Cadastro das perguntas de nivelamento e das atividades práticas das competências socioemocionais.</p>
         </section>
 
         {conectando && (
@@ -116,16 +129,73 @@ export default function Admin() {
           </div>
         )}
 
-        <div className="admin-grade">
-          <FormularioAtividade catalogo={catalogo} aoCadastrar={aoCadastrar} />
-          <TabelaAtividades
-            atividades={atividades}
-            nomes={catalogo.nomes}
-            carregando={carregandoLista || catalogo.carregando}
-            erro={erroLista}
-            aoTentarDeNovo={() => setTentativaLista((t) => t + 1)}
-          />
+        <div className="admin-abas" role="tablist" aria-label="Cadastros">
+          {[
+            ["nivelamento", "Perguntas de nivelamento"],
+            ["atividades", "Atividades práticas"],
+          ].map(([id, rotulo]) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              id={`aba-${id}`}
+              aria-selected={aba === id}
+              aria-controls={`painel-${id}`}
+              className={`admin-aba${aba === id ? " atual" : ""}`}
+              onClick={() => setAba(id)}
+            >
+              {rotulo}
+            </button>
+          ))}
         </div>
+
+        {aba === "nivelamento" ? (
+          <div className="admin-grade" role="tabpanel" id="painel-nivelamento" aria-labelledby="aba-nivelamento">
+            <FormularioNivelamento catalogo={catalogo} aoCadastrar={aoCadastrarQuestao} />
+            <section className="admin-cartao" aria-labelledby="admin-q-lista">
+              <h2 id="admin-q-lista" className="admin-cartao-titulo">
+                Cadastradas agora
+              </h2>
+              {questoes.length === 0 ? (
+                <div className="admin-vazio">
+                  <p>Nenhuma pergunta cadastrada nesta visita.</p>
+                  <p>O servidor ainda não lista as perguntas já existentes; as que você cadastrar aparecem aqui.</p>
+                </div>
+              ) : (
+                <ul className="admin-questoes">
+                  {questoes.map((q) => (
+                    <li key={q.id}>
+                      <span className="admin-questao-sub">
+                        {catalogo.nomes.habilidade.get(q.habilidade_id) ?? `Habilidade ${q.habilidade_id}`}
+                      </span>
+                      <strong>{q.enunciado}</strong>
+                      <span className="admin-questao-alts">
+                        {q.alternativas.length} alternativas, até {Math.max(...q.alternativas.map((a) => a.pontuacao))} pts
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          </div>
+        ) : (
+          <div role="tabpanel" id="painel-atividades" aria-labelledby="aba-atividades">
+            <p className="aviso aviso-espera admin-nota">
+              As trilhas usam as tarefas do recomendador, que ainda não têm cadastro pelo painel. As atividades
+              cadastradas aqui ficam no banco, mas não aparecem nas trilhas.
+            </p>
+            <div className="admin-grade">
+              <FormularioAtividade catalogo={catalogo} aoCadastrar={aoCadastrar} />
+              <TabelaAtividades
+                atividades={atividades}
+                nomes={catalogo.nomes}
+                carregando={carregandoLista || catalogo.carregando}
+                erro={erroLista}
+                aoTentarDeNovo={() => setTentativaLista((t) => t + 1)}
+              />
+            </div>
+          </div>
+        )}
 
         <footer className="home-rodape">© 2026 Capacitação 4.0</footer>
       </main>
