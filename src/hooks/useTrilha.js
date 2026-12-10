@@ -5,9 +5,18 @@ import { montarTrilha } from "../data/trilhas";
 
 // Trilha da Home: a competência que a pessoa escolheu (GET /api/usuarios/me/competencias)
 // e as habilidades dela como sub-trilhas (GET /api/competencias/{id}/habilidades).
-// O nível de partida vem do nivelamento concluído (pages/Nivelamento.jsx).
+// O nível é o nível em uso (`nivel_atual`): o nivelamento (pages/Nivelamento.jsx) o define, e ele
+// muda quando a pessoa aceita uma sugestão do modelo de nível do back-end. Sem esse campo
+// (back-end anterior), vale o nivelamento concluído.
 // Usa a trilha aberta (services/trilhaAtiva.js): a prioridade 1 até a pessoa fechar a trilha
 // e passar para a próxima.
+// Nível em uso de uma competência escolhida: `nivel_atual` ou, em back-end sem esse campo, o do
+// nivelamento concluído.
+export function nivelDaCompetencia(c) {
+  const doNivelamento = c?.nivelamento?.status === "concluida" ? c.nivelamento.nivel : null;
+  return c?.nivel_atual ?? doNivelamento;
+}
+
 export function useTrilha() {
   const { competenciasEscolhidas, competenciaAtiva, carregarCompetenciasEscolhidas } = useAuth();
   const [tentativa, setTentativa] = useState(0);
@@ -18,7 +27,7 @@ export function useTrilha() {
   const aguardando = competenciasEscolhidas === null;
   const escolhida = competenciaAtiva;
   const id = escolhida?.competencia_id ?? null;
-  const nivel = escolhida?.nivelamento?.status === "concluida" ? escolhida.nivelamento.nivel : null;
+  const nivel = nivelDaCompetencia(escolhida);
   const nivelId = nivel?.id ?? null;
   const chave = `${id}:${nivelId}`;
 
@@ -65,5 +74,12 @@ export function useTrilha() {
   // convida para o nivelamento enquanto ele não estiver concluído
   const nivelamento = escolhida?.nivelamento ?? null;
 
-  return { trilha: atual, nivelamento, carregando: !atual && !erro, demorando, erro, recarregar };
+  // depois de 14 dias sem nada na competência, o back-end sugere recomeçar um nível abaixo
+  const sugestaoRetorno = escolhida?.sugestao_retorno ?? null;
+  // o modelo de nível dá outro nível: { nivel: { id, nome }, direcao, motivo } (a pessoa decide)
+  const sugestaoMudanca = escolhida?.sugestao_mudanca ?? null;
+
+  return {
+    trilha: atual, nivelamento, sugestaoRetorno, sugestaoMudanca, carregando: !atual && !erro, demorando, erro, recarregar,
+  };
 }

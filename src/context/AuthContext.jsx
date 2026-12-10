@@ -68,7 +68,7 @@ export function AuthProvider({ children }) {
   // null = ainda não sabemos; [] = ainda não escolheu (vai para /competencias)
   const competenciasEscolhidas = escolhas.token === token ? escolhas.lista : null;
   // Trilha aberta na Home e no nivelamento: a guardada, se ainda for uma das escolhidas,
-  // senão a prioridade 1. `escolherTrilha` troca (botão do troféu ou seletor de trilhas).
+  // senão a prioridade 1. `escolherTrilha` troca (botão do troféu ou setas da Home).
   const [ativaId, setAtivaId] = useState(() => lerAtiva());
   useEffect(() => setAtivaId(lerAtiva()), [token]);
   const competenciaAtiva =
@@ -132,18 +132,48 @@ export function AuthProvider({ children }) {
 
   // A tela de nivelamento abre ou conclui uma avaliação: a situação muda na
   // lista guardada sem outra chamada ao GET, e a Home já monta a trilha a
-  // partir do nível novo.
+  // partir do nível novo. O nivelamento concluído define o nível em uso no
+  // back-end e apaga a sugestão de mudança que houvesse; a próxima resposta
+  // das recomendações corrige se houver diferença.
   const atualizarNivelamento = useCallback((competenciaId, situacao) => {
     setEscolhas((atual) =>
       atual.lista
         ? {
             ...atual,
-            lista: atual.lista.map((c) =>
-              c.competencia_id === competenciaId ? { ...c, nivelamento: situacao } : c
-            ),
+            lista: atual.lista.map((c) => {
+              if (c.competencia_id !== competenciaId) return c;
+              const nivel = situacao?.status === "concluida" ? situacao.nivel : null;
+              return {
+                ...c,
+                nivelamento: situacao,
+                ...(nivel && c.nivel_atual
+                  ? { nivel_atual: { ...c.nivel_atual, id: nivel.id, nome: nivel.nome }, sugestao_mudanca: null }
+                  : {}),
+              };
+            }),
           }
         : atual
     );
+  }, []);
+
+  // Nível em uso e sugestões (de volta e de mudança) que vieram numa resposta das
+  // recomendações. Só os campos enviados mudam; sem mudança, nada é refeito.
+  const atualizarNivelAtual = useCallback((competenciaId, { nivel_atual, sugestao_retorno, sugestao_mudanca }) => {
+    setEscolhas((atual) => {
+      const c = atual.lista?.find((item) => item.competencia_id === competenciaId);
+      if (!c) return atual;
+      const nivel = nivel_atual ? { ...c.nivel_atual, ...nivel_atual } : c.nivel_atual;
+      const retorno = sugestao_retorno === undefined ? c.sugestao_retorno : sugestao_retorno;
+      const mudanca = sugestao_mudanca === undefined ? c.sugestao_mudanca : sugestao_mudanca;
+      const antes = [c.nivel_atual, c.sugestao_retorno, c.sugestao_mudanca];
+      if (JSON.stringify([nivel, retorno, mudanca]) === JSON.stringify(antes)) return atual;
+      return {
+        ...atual,
+        lista: atual.lista.map((item) =>
+          item === c ? { ...item, nivel_atual: nivel, sugestao_retorno: retorno, sugestao_mudanca: mudanca } : item
+        ),
+      };
+    });
   }, []);
 
   const entrar = useCallback(async (credenciais, opcoes) => {
@@ -197,6 +227,7 @@ export function AuthProvider({ children }) {
         carregarCompetenciasEscolhidas,
         salvarCompetenciasEscolhidas,
         atualizarNivelamento,
+        atualizarNivelAtual,
       }}
     >
       {children}

@@ -1886,29 +1886,85 @@ button.atividade-cartao:active,
   }
 }
 
-/* Seletor das trilhas escolhidas (até 3 competências, uma aberta por vez) */
-.home-trilhas {
+/* ---------- Carrossel das trilhas escolhidas: lado a lado, uma por vez ---------- */
+.carrossel-pista {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin-top: 4px;
+  transition: transform var(--dur-pagina) var(--ease-saida);
 }
-.home-trilhas > span { color: rgba(255, 255, 255, 0.75); font-size: 0.9rem; }
-.home-trilha-chip {
-  font: inherit;
-  font-size: 0.9rem;
-  padding: 6px 14px;
-  border-radius: 999px;
+
+.carrossel-slide {
+  flex: 0 0 100%;
+  min-width: 0;
+}
+
+.carrossel-titulo {
+  margin: 0;
+  padding: var(--esp-3) 64px 0;
+  text-align: center;
+  font-size: var(--tipo-xs);
+  font-weight: var(--peso-normal);
+  color: rgba(255, 255, 255, 0.75);
+}
+
+.carrossel-seta {
+  position: absolute;
+  top: 50%;
+  z-index: 4;
+  width: 52px;
+  height: 52px;
+  margin-top: -26px;
+  display: grid;
+  place-items: center;
+  padding: 0;
   border: 1px solid rgba(255, 255, 255, 0.28);
-  background: rgba(255, 255, 255, 0.06);
+  border-radius: 50%;
+  background: rgba(6, 32, 34, 0.72);
   color: #fff;
   cursor: pointer;
+  transition: background-color var(--dur-rapida) var(--ease-padrao), opacity var(--dur-rapida) var(--ease-padrao);
 }
-.home-trilha-chip:hover { background: rgba(255, 255, 255, 0.14); }
-.home-trilha-chip:focus-visible { outline: 2px solid var(--cor-broto); outline-offset: 2px; }
-.home-trilha-chip.atual {
-  border-color: var(--cor-broto);
-  background: color-mix(in srgb, var(--cor-broto) 22%, transparent);
+
+.carrossel-seta svg {
+  width: 26px;
+  height: 26px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.carrossel-seta.anterior {
+  left: clamp(8px, 2vw, 32px);
+}
+
+.carrossel-seta.proxima {
+  right: clamp(8px, 2vw, 32px);
+}
+
+.carrossel-seta:hover {
+  background: var(--cor-broto);
+  color: #0c3a3b;
+}
+
+.carrossel-seta:focus-visible {
+  outline: 2px solid var(--cor-broto);
+  outline-offset: 3px;
+}
+
+.carrossel-seta[aria-disabled="true"] {
+  opacity: 0.3;
+  background: rgba(6, 32, 34, 0.72);
+  color: #fff;
   cursor: default;
+}
+
+/* no celular a faixa é alta: as setas ficam no alto, ao lado da posição da trilha */
+@media (max-width: 860px) {
+  .carrossel-seta {
+    top: var(--esp-3);
+    width: 44px;
+    height: 44px;
+    margin-top: 0;
+  }
 }

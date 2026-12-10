@@ -161,6 +161,15 @@ function montarSubtrilha(habilidade, { competencia, nivelOrigem, nivelAlvo }) {
 
 // `nivel` é o resultado do nivelamento ({ id, nome }) ou null se a pessoa ainda
 // não fez. No banco, o id dos níveis é igual à ordem (1 a 4).
+// Tarefas concluídas da sub-trilha `i`: as fechadas (antes de `subAtual`) contam todas; as
+// bloqueadas, nenhuma.
+export function contarFeitas(subtrilhas, subAtual, feitas, i) {
+  const s = subtrilhas[i];
+  if (!s || i > subAtual) return 0;
+  if (i < subAtual) return s.etapas.length;
+  return Math.min(feitas[s.id] || 0, s.etapas.length);
+}
+
 export function montarTrilha({ competencia, habilidades, nivel = null }) {
   const nivelOrigem = Math.min(Math.max(Number(nivel?.id) || 1, 1), NIVEIS);
   const nivelAlvo = Math.min(nivelOrigem + 1, NIVEIS);
