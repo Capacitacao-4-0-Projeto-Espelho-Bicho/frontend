@@ -65,6 +65,15 @@ export function IconeHistorico(props) {
   );
 }
 
+export function IconeAdmin(props) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true" {...props}>
+      <path d="M12 3 20 6v5c0 5-3.1 8.1-8 10-4.9-1.9-8-5-8-10V6l8-3Z" />
+      <path d="m8.5 12 2.4 2.4 4.6-4.6" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 export function IconeConfiguracoes(props) {
   return (
     <svg viewBox="0 0 32 32" aria-hidden="true" {...props}>
