@@ -28,6 +28,7 @@ import {
   IconeHome,
   IconeHistorico,
   IconeConfiguracoes,
+  IconeAdmin,
   IconeBusca,
   IconeUsuario,
   Medalha,
@@ -58,6 +59,8 @@ const MENU = [
   { id: "configuracoes", rotulo: "Configurações", Icone: IconeConfiguracoes },
 ];
 
+const ITEM_ADMIN = { id: "admin", rotulo: "Painel Admin", Icone: IconeAdmin, destino: "/admin" };
+
 function ItemMenu({ item, atual, onEmBreve }) {
   return (
     <button
@@ -74,8 +77,9 @@ function ItemMenu({ item, atual, onEmBreve }) {
 }
 
 export default function Home() {
-  const { nome, token, sair: encerrar, competenciasEscolhidas, competenciaAtiva, escolherTrilha, atualizarNivelAtual } =
+  const { nome, token, papel, sair: encerrar, competenciasEscolhidas, competenciaAtiva, escolherTrilha, atualizarNivelAtual } =
     useAuth();
+  const menu = papel === "admin" || papel === "gestor" ? [...MENU, ITEM_ADMIN] : MENU;
   const navigate = useNavigate();
   const location = useLocation();
   const [params, setParams] = useSearchParams();
@@ -372,6 +376,10 @@ export default function Home() {
   const emBreve = (item) => {
     const rotulo = typeof item === "string" ? item : item?.rotulo;
     setMenuAberto(false);
+    if (item?.destino) {
+      navigate(item.destino);
+      return;
+    }
     if (item?.visao) {
       setTarefa(null);
       if (item.visao === "trilha") sairParaTrilha();
@@ -992,7 +1000,7 @@ export default function Home() {
 
           {/* SCRUM-110: no computador o menu fica na mesma barra do logo */}
           <nav className="home-menu" aria-label="Principal">
-            {MENU.map((item) => (
+            {menu.map((item) => (
               <ItemMenu key={item.id} item={item} atual={item.visao === visao} onEmBreve={emBreve} />
             ))}
           </nav>
@@ -1044,7 +1052,7 @@ export default function Home() {
           <input type="search" placeholder="Buscar" aria-label="Buscar" />
           </form>
           <nav className="gaveta-itens" aria-label="Principal (celular)">
-            {MENU.map((item) => (
+            {menu.map((item) => (
               <ItemMenu key={item.id} item={{ ...item, soDesktop: false }} atual={item.visao === visao} onEmBreve={emBreve} />
             ))}
           </nav>
