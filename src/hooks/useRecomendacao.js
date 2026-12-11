@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getToken } from "../services/api";
 import {
   aplicarRecomendacoes,
-  buscarRecomendacoes,
   carregarRecomendacoes,
   concluirRecomendacao,
   decidirRecomendacao,
@@ -21,7 +20,7 @@ import { registrarEvento } from "../services/rastreio";
 // que o back-end escolheu e gravou para a pessoa. As outras sub-trilhas passam sem mudança.
 //
 // Nada fica só no navegador: as tarefas, o que foi concluído, pulado ou recusado, as rodadas de
-// "refazer" e o tempo escolhido estão no banco. Cada ação devolve a sub-trilha atualizada pela
+// "refazer" estão no banco. Cada ação devolve a sub-trilha atualizada pela
 // API, que substitui a que está na tela. Se a API não responder (ou ainda não tiver a rota), a
 // trilha fica com as tarefas-modelo. A única coisa guardada no navegador é a fila de conclusões
 // que falharam por sessão vencida ou rede (services/recomendador.js), reenviada na próxima busca.
@@ -41,9 +40,9 @@ export function useRecomendacao(trilha, token) {
   const [nivelTeste] = useState(nivelDeTeste);
   const extra = useMemo(() => (nivelTeste ? { nivel: nivelTeste } : {}), [nivelTeste]);
   // `trilha` e `token` dizem a que carga o resto pertence
-  const [dados, setDados] = useState({ trilha: null, token: null, porId: VAZIO, tempo: null, inicial: null, erro: null });
+  const [dados, setDados] = useState({ trilha: null, token: null, porId: VAZIO, inicial: null, erro: null });
   const carga = useRef(0); // a carga da trilha atual; uma troca de trilha ou de conta descarta a anterior
-  const versao = useRef(0); // uma ação descarta a busca de "trocar o tempo" que ainda estiver em andamento
+  const versao = useRef(0); // avança a cada ação: resposta atrasada não sobrescreve a mais nova
   // Nível em uso e sugestões que vieram na última resposta (o back-end recalcula o modelo a cada
   // ação). A Home os leva para a lista de competências quando não há tarefa nem cartão aberto: a
   // trilha é refeita se o nível mudou, e a janela da sugestão de mudança abre se houver uma.
@@ -64,13 +63,13 @@ export function useRecomendacao(trilha, token) {
       .then((r) => {
         if (!vale()) return;
         const porId = indexarPorHabilidade(r?.habilidades);
-        setDados({ trilha, token, porId, tempo: r?.tempo ?? null, inicial: porId, erro: null });
+        setDados({ trilha, token, porId, inicial: porId, erro: null });
         setNivel({ trilha, info: nivelDaResposta(r) });
       })
       .catch((erro) => {
         if (!vale()) return;
         registrarEvento("recomendacao_indisponivel", { status: erro.status ?? 0 });
-        setDados({ trilha, token, porId: VAZIO, tempo: null, inicial: {}, erro });
+        setDados({ trilha, token, porId: VAZIO, inicial: {}, erro });
       });
     return () => {
       ativa = false;
@@ -93,28 +92,6 @@ export function useRecomendacao(trilha, token) {
     }
     return sub;
   }, []);
-
-  // A pessoa trocou a faixa: o back-end grava no perfil e ajusta as tarefas ainda não feitas.
-  // Recalcula só as tarefas: o progresso na tela (medalhas confirmadas) continua o mesmo.
-  const escolherTempo = useCallback(
-    async (faixa) => {
-      if (!trilha) return;
-      const anterior = dados.tempo;
-      const minha = ++versao.current;
-      setDados((d) => ({ ...d, tempo: faixa }));
-      registrarEvento("tempo_escolhido", { tempo: faixa });
-      try {
-        const r = await buscarRecomendacoes(trilha.id, { ...extra, tempo: faixa });
-        if (minha !== versao.current) return;
-        setDados((d) => ({ ...d, porId: indexarPorHabilidade(r?.habilidades), tempo: r?.tempo ?? faixa }));
-        setNivel({ trilha, info: nivelDaResposta(r) });
-      } catch (erro) {
-        if (minha === versao.current) setDados((d) => ({ ...d, tempo: anterior }));
-        throw erro;
-      }
-    },
-    [trilha, extra, dados.tempo]
-  );
 
   const iniciar = useCallback(async (etapa) => {
     const minhaCarga = carga.current;
@@ -161,7 +138,7 @@ export function useRecomendacao(trilha, token) {
       const minha = ++versao.current;
       const r = await chamada(trilha.id);
       if (minha === versao.current) {
-        setDados((d) => ({ ...d, porId: indexarPorHabilidade(r?.habilidades), tempo: r?.tempo ?? d.tempo }));
+        setDados((d) => ({ ...d, porId: indexarPorHabilidade(r?.habilidades) }));
       }
       setNivel({ trilha, info: nivelDaResposta(r) });
       return r;
@@ -198,9 +175,7 @@ export function useRecomendacao(trilha, token) {
     carregando: Boolean(trilha && token) && !pronta,
     erro: pronta ? dados.erro : null,
     inicial: pronta ? dados.inicial : null,
-    tempo: pronta ? dados.tempo : null,
     nivelServidor: nivel.trilha === trilha ? nivel.info : null,
-    escolherTempo,
     responderRetorno,
     responderMudanca,
     iniciar,

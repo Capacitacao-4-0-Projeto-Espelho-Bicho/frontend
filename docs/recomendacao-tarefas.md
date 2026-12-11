@@ -36,10 +36,10 @@ progresso depois de recarregar e em outro aparelho. As demais competências cont
 - **Código:** `src/services/recomendador.js` (cliente da API e conversões para o formato de etapa), `src/hooks/useRecomendacao.js`
   (carrega ao abrir a Home e aplica as respostas). Ao abrir, `carregarRecomendacoes` chama o GET e só chama o POST quando
   `desatualizada` é true (primeiro acesso, vaga vazia com tarefa disponível, ou nível/tempo diferentes dos usados na escolha,
-  como depois do nivelamento) ou quando o back-end ainda não tem o GET (405). Trocar o tempo continua no POST; `Home.jsx` (aplica o progresso salvo e chama as ações). Testes:
+  como depois do nivelamento) ou quando o back-end ainda não tem o GET (405). `Home.jsx` (aplica o progresso salvo e chama as ações). Testes:
   `node --test tests/recomendador.test.mjs`.
 - **Tempo:** vem do perfil (`perfil_usuario.tempo`, do cadastro). O back-end converte `ate_15_min` → 1, `15_a_45_min` → 2,
-  `mais_45_min` → 3. "Quanto tempo você tem agora?" (`TempoAgora.jsx`) manda `tempo` e o back-end grava a faixa no perfil.
+  `mais_45_min` → 3. O app não pergunta o tempo na sub-trilha nem manda `tempo`.
   O `localStorage["tempo-disponivel"]` não é mais usado.
 - **Progresso:** `progressoSalvo` conta as tarefas `concluida`/`pulada` do início de cada sub-trilha. A confirmação da medalha
   não é gravada: depois de recarregar, uma sub-trilha com todas as tarefas feitas aparece fechada.

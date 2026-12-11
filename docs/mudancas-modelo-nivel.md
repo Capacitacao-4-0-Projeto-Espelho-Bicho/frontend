@@ -1,14 +1,14 @@
 # Modelo de nível: o que mudou no front
 
 Branches `feat/nivel-rf` e `feat/nivel-escolha` (que parte dela), 09/12/2026. Dependem das branches de mesmo nome
-do back-end. O lado do back-end, com o modelo, a tabela nova, o motivo e a API, está em
+do back-end. O lado do back-end, com o modelo, a tabela nova e a API, está em
 `backend/docs/mudancas-modelo-nivel.md`.
 
 ## Em uma frase
 
 A Home passa a usar e mostrar o **nível em uso** que o back-end guarda. O modelo de nível (random forest
 `nivel_rf_v1`) é recalculado a cada interação. Quando ele dá outro nível, a Home abre uma janela, como a de abrir uma
-tarefa, com o motivo, e a pessoa escolhe mudar de nível ou continuar no mesmo (`feat/nivel-escolha`; na
+tarefa, com uma frase geral, e a pessoa escolhe mudar de nível ou continuar no mesmo (`feat/nivel-escolha`; na
 `feat/nivel-rf` o nível mudava sozinho, com um aviso curto). Depois de uma ausência longa, a Home pergunta se a pessoa
 quer recomeçar com tarefas mais leves.
 
@@ -20,8 +20,8 @@ quer recomeçar com tarefas mais leves.
   back-end manda `sugestao_mudanca`, a Home abre a janela, com a mesma moldura do cartão de uma tarefa:
   - topo: "Seu nível na trilha Criatividade", "Que tal tarefas um pouco mais leves?" (ou "Que tal um desafio
     maior?") e "Agora: nível 3 · Sugerido: nível 2 (Básico)";
-  - em destaque, o motivo que o back-end mandou, por exemplo "Você recusou ou pulou três tarefas nos últimos
-    14 dias.";
+  - em destaque, a frase que o back-end mandou: "De acordo com o seu histórico, o nível 2 parece combinar mais com
+    você agora.";
   - "No nível 2, as próximas tarefas ficam mais leves. As tarefas que você já começou não mudam.";
   - botões "Descer para o nível 2" (ou "Subir para o nível 4") e "Continuar no nível 3".
 
@@ -63,7 +63,7 @@ antes. O front funciona com as duas versões do back-end.
 | Arquivo | O que mudou |
 |---|---|
 | `src/services/recomendador.js` | `responderRetorno(competenciaId, aceitar, corpo)` chama `POST competencias/{id}/nivel/retorno`. `nivelDaResposta(r)` tira o nível de uma resposta da competência ou da sub-trilha. `nivelMudou(info, competencia)` diz se o nível ou a sugestão de volta mudaram. Comentário do formato das respostas atualizado |
-| `src/hooks/useRecomendacao.js` | Guarda o nível que veio em cada resposta (carga, ações, troca de tempo) e expõe `nivelServidor` e `responderRetorno(aceitar)`. A resposta à volta já traz as tarefas trocadas |
+| `src/hooks/useRecomendacao.js` | Guarda o nível que veio em cada resposta (carga e ações) e expõe `nivelServidor` e `responderRetorno(aceitar)`. A resposta à volta já traz as tarefas trocadas |
 | `src/context/AuthContext.jsx` | Nova `atualizarNivelAtual(competenciaId, { nivel_atual, sugestao_retorno })`, que só troca a lista quando algo mudou. `atualizarNivelamento` também atualiza `nivel_atual` quando o nivelamento é concluído: sem histórico, o modelo devolve o próprio nivelamento |
 | `src/hooks/useTrilha.js` | O nível é `nivel_atual`, com o nivelamento concluído como reserva. Devolve `sugestaoRetorno` |
 | `src/pages/Home.jsx` | O efeito que aplica o nível novo e avisa a pessoa, o cartão de volta (`responderVolta`) e o texto do convite |
@@ -78,7 +78,7 @@ Na `feat/nivel-escolha`:
 
 | Arquivo | O que mudou |
 |---|---|
-| `src/components/EtapaCartao.jsx` | Novo `NivelCartao`, na mesma `Moldura` do cartão da tarefa: o motivo e os botões de mudar ou continuar |
+| `src/components/EtapaCartao.jsx` | Novo `NivelCartao`, na mesma `Moldura` do cartão da tarefa: a frase do back-end e os botões de mudar ou continuar |
 | `src/pages/Home.jsx` | Abre a janela quando há sugestão e nada está aberto; `responderMudanca` e `adiarMudanca` |
 | `src/services/recomendador.js` | `responderMudanca(competenciaId, aceitar, para, corpo)` chama `POST competencias/{id}/nivel/mudanca`. `nivelDaResposta` e `nivelMudou` também olham `sugestao_mudanca` (ausente = a resposta não diz nada dela) |
 | `src/hooks/useRecomendacao.js` | `responderMudanca(aceitar, para)`, com a mesma lógica de `responderRetorno` (`responderSugestao`) |

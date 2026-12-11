@@ -383,7 +383,7 @@ do back-end (não publicada). Nunca devolve a senha.
 - **No front:** `AuthContext` busca a conta a cada token. O nome da Home e do admin vem daqui, e `/admin`
   só abre para `gestor` e `admin` (`RotaProtegida papeis`). Se a rota faltar (back-end antigo, 404) ou a
   rede falhar, o front segue como antes: nome guardado no cadastro e `/admin` protegido só pelo 403 da API.
-- O tempo muda quando a pessoa troca a faixa em "Quanto tempo você tem agora?" (rotas de recomendação).
+- O tempo é o escolhido no cadastro. Nenhuma rota o altera, e as de recomendação usam sempre o do perfil.
 
 ### PATCH `/api/usuarios/{usuario_id}/papel`
 Muda o papel de um usuário. Só admin. Vale na hora, inclusive para tokens já emitidos.
