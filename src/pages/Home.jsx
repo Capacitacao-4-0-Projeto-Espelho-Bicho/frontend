@@ -15,7 +15,6 @@ import { useTrilha } from "../hooks/useTrilha";
 import { useVistasTrilhas } from "../hooks/useVistasTrilhas";
 import { nivelMudou, progressoSalvo } from "../services/recomendador";
 import { useRecomendacao } from "../hooks/useRecomendacao";
-import { TempoAgora } from "../components/TempoAgora";
 import { registrarEvento } from "../services/rastreio";
 import { nivelamentoIndisponivel } from "../services/nivelamento";
 import { FundoHome, useTema } from "../components/FundoHome";
@@ -479,14 +478,6 @@ export default function Home() {
     };
   }
 
-  function escolherTempoDisponivel(faixa) {
-    rec.escolherTempo(faixa).catch((e) => avisar(`As tarefas não foram ajustadas ao novo tempo. ${e.message}`));
-    engajamento.registrar("tempo_disponivel_selecionado", {
-      subtrilha_ref: String(sub.id),
-      faixa,
-    });
-  }
-
   // Abre a próxima tarefa, a medalha ou o troféu da trilha.
   function abrirEtapaAtual() {
     setVisao("trilha");
@@ -885,7 +876,6 @@ export default function Home() {
               {textoNiveis(sub)}. São {total} tarefas curtas, e a medalha fecha a sub-trilha.
               <span className="so-desktop"> Toque no nó ativo para ver a próxima tarefa.</span>
             </p>
-            {sub.recomendada && <TempoAgora tempo={rec.tempo} aoEscolher={escolherTempoDisponivel} />}
             <div className="home-progresso subtrilha-progresso" aria-label="Seu progresso na sub-trilha">
               <span className="progresso-trilho-home" aria-hidden="true">
                 <span style={{ transform: `scaleX(${Math.max(etapaAtual / total, 0.02)})` }} />

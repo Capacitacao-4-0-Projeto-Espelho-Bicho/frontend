@@ -21,22 +21,11 @@ import { getToken, lerPayload, request } from "./api.js";
 //                 tarefa: { atividade_id, codigo, nivel, tempo, duracao_min, tipo, titulo,
 //                           objetivo, instrucao, questoes: [{ ordem, enunciado, alternativas }] } }] }
 
-// Faixas de tempo: os ids são as faixas do modelo (1 a 3). O back-end lê e grava a faixa no
-// perfil da pessoa (perfil_usuario.tempo), por isso os rótulos são os do cadastro.
-export const TEMPOS = [
-  { id: 1, rotulo: "Até 15 minutos", curto: "até 15 min" },
-  { id: 2, rotulo: "15 a 45 minutos", curto: "15 a 45 min" },
-  { id: 3, rotulo: "Mais de 45 minutos", curto: "mais de 45 min" },
-];
-export const TEMPO_PADRAO = 2;
-
-// `corpo` leva só o que a pessoa escolheu agora: `tempo` (ao trocar a faixa) e, no
-// desenvolvimento, `nivel`. Sem `tempo`, o back-end usa o do perfil.
+// `corpo` só leva `nivel`, no desenvolvimento. O tempo é sempre o do perfil, lido pelo back-end.
 const chamar = (method, caminho, corpo = {}) =>
   request(`/api/usuarios/me/${caminho}`, { method, body: corpo, auth: true });
 
-// POST: escolhe e grava as tarefas que faltam (ou que venceram) e devolve todas. Também é por
-// aqui que a pessoa troca a faixa de tempo (`corpo.tempo`).
+// POST: escolhe e grava as tarefas que faltam (ou que venceram) e devolve todas.
 export function buscarRecomendacoes(competenciaId, corpo) {
   return chamar("POST", `competencias/${competenciaId}/recomendacoes`, corpo);
 }

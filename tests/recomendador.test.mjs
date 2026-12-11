@@ -147,12 +147,6 @@ describe("conversões", () => {
     });
     assert.equal(r.paraResultado(etapa, { respostas: {}, utilidade: 5 }).duracao_seg, 0);
   });
-
-  test("as faixas de tempo usam os rótulos do cadastro", () => {
-    assert.deepEqual(r.TEMPOS.map((t) => t.id), [1, 2, 3]);
-    assert.deepEqual(r.TEMPOS.map((t) => t.curto), ["até 15 min", "15 a 45 min", "mais de 45 min"]);
-    assert.equal(r.TEMPO_PADRAO, 2);
-  });
 });
 
 describe("fila de conclusões", () => {
